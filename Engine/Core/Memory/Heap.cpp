@@ -39,9 +39,19 @@ namespace Arcspan::Core::Memory
         return mType;
     }
 
-    Heap *Heap::GetNextHeap() const
+    Heap *Heap::GetNextHeap()
     {
         return hLink.pNext;
+    }
+
+    const Heap *Heap::GetNextHeap() const
+    {
+        return hLink.pNext;
+    }
+
+    const Heap *Heap::GetPreviousHeap() const
+    {
+        return hLink.pPrev;
     }
 
     void Heap::LinkAtHead(Heap *&head)

@@ -6,20 +6,23 @@
 
 namespace Arcspan::Core::Memory
 {
-    class HeapFixed : public Heap
+    class HeapFixed final : public Heap
     {
     public:
-        static const uint32_t FreeHeapExtra = 4 * 1024;
-
-        HeapFixed(HANDLE winHeap, void *firstSlot, size_t count, size_t capacity,
-                  size_t stride, size_t alignment, const char *name);
-
         void SetOverflowHeap(Heap *heap);
         Heap *GetOverflowHeap() const;
         void *Allocate(size_t bytes, const char *file, size_t line);
         void *Allocate(size_t bytes, std::align_val_t required, const char *file, size_t line);
 
     private:
+        friend class Mem;
+
+        static const uint32_t FreeHeapExtra = 4 * 1024;
+
+        HeapFixed(HANDLE winHeap, void *firstSlot, size_t count, size_t capacity,
+                  size_t stride, size_t alignment, const char *name);
+        ~HeapFixed() override = default;
+
         struct FreeSlot
         {
             FreeSlot *next;

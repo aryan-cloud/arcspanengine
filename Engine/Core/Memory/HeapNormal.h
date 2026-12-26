@@ -6,12 +6,17 @@
 
 namespace Arcspan::Core::Memory
 {
-    class HeapNormal : public Heap
+    class HeapNormal final : public Heap
     {
     public:
-        HeapNormal(HANDLE winHeap, size_t heapSize, const char *name);
         void *Allocate(size_t bytes, Mem::Align alignment, const char *file, size_t line);
         void *Allocate(size_t bytes, Mem::Align alignment, std::align_val_t required, const char *file, size_t line);
+
+    private:
+        friend class Mem;
+
+        HeapNormal(HANDLE winHeap, size_t heapSize, const char *name);
+        ~HeapNormal() override = default;
     };
 }
 

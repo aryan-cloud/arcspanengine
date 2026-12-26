@@ -39,7 +39,7 @@ namespace Arcspan::Core::Memory
     Mem *Mem::psMem = nullptr;
 
     Mem::Mem()
-        : poHead(nullptr), pGlobalHead(nullptr), mInfo{}, mInitialized(true), padding{}
+        : poHead(nullptr), pGlobalHead(nullptr), mInfo{}
     {
     }
 

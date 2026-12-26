@@ -6,6 +6,11 @@
 #include <cstdint>
 #include <new>
 
+namespace Arcspan::Testing
+{
+    struct HeapListTestAccess;
+}
+
 namespace Arcspan::Core::Memory
 {
     class Heap;
@@ -54,12 +59,13 @@ namespace Arcspan::Core::Memory
         static Code GetHeapByAddr(Heap *&heap, void *address);
         static Block *DebugGetGlobalTrackingHead();
 
-        // Used by heap allocation and the global delete overloads.
-        static void Track(Block &block) noexcept;
-        static void Untrack(Block &block) noexcept;
+        // Used by the global delete overloads.
         static bool ReleaseIfTracked(void *address) noexcept;
 
-    protected:
+    private:
+        friend class Heap;
+        friend struct Arcspan::Testing::HeapListTestAccess;
+
         Mem();
         ~Mem();
         Mem(const Mem &) = delete;
@@ -69,10 +75,9 @@ namespace Arcspan::Core::Memory
         Heap *poHead;
         Block *pGlobalHead;
         Info mInfo;
-        bool mInitialized;
-        unsigned char padding[sizeof(size_t) - sizeof(bool)];
 
-    private:
+        static void Track(Block &block) noexcept;
+        static void Untrack(Block &block) noexcept;
         void AddHeap(Heap &heap);
         void ClearOverflowHeap(const Heap *heap);
         static Block *FindBlock(const void *address) noexcept;

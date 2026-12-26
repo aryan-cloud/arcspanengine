@@ -28,18 +28,25 @@ namespace Arcspan::Core::Memory
         Block *GetTrackingHead() const;
         Type GetHeapType() const;
 
-        virtual ~Heap();
         Heap(const Heap &) = delete;
         Heap &operator=(const Heap &) = delete;
 
-        Heap *GetNextHeap() const;
+        Heap *GetNextHeap();
+        const Heap *GetNextHeap() const;
+        const Heap *GetPreviousHeap() const;
+
+    private:
+        friend class Mem;
+        friend class HeapNormal;
+        friend class HeapFixed;
+
+        Heap(HANDLE winHeap, size_t heapSize, const char *name, Type type);
+        virtual ~Heap();
+
         void LinkAtHead(Heap *&head);
         void Unlink(Heap *&head);
         void Release(Block &block) noexcept;
         void ReleaseAll() noexcept;
-
-    protected:
-        Heap(HANDLE winHeap, size_t heapSize, const char *name, Type type);
         void TrackBlock(Block &block);
         virtual void RecycleBlock(void *storage) noexcept;
 

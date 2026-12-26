@@ -3,8 +3,6 @@ file(GLOB memory_test_cases CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Cases
 add_executable(ArcspanMemoryTests
     TestMain.cpp
     Dog.cpp
-    HeapTest.cpp
-    MemTest.cpp
     ${memory_test_cases}
 )
 target_include_directories(ArcspanMemoryTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

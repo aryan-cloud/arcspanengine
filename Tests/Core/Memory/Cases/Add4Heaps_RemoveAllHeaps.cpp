@@ -4,8 +4,7 @@
 
 #include "TestSupport.h"
 #include "ArcspanMemory.h"
-#include "MemTest.h"
-#include "HeapTest.h"
+#include "HeapListTestAccess.h"
 
 using namespace Arcspan::Core::Memory;
 
@@ -71,34 +70,34 @@ MEMORY_TEST(Add4Heaps_RemoveAllHeaps)
 	MEMORY_CHECK(mem_Info.PeakNumAlloc == 0);
 
 	// Now walk through the heaps, make sure there is 4 of them
-	Heap *hTmp;
+	const Heap *hTmp;
 
 	// get the head
-	hTmp = MemTest::DebugGetHeapHead();
+	hTmp = Arcspan::Testing::HeapListTestAccess::Head();
 
 	MEMORY_CHECK(hTmp != nullptr);
 
 	MEMORY_CHECK(hTmp == heap_D);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetNext() == heap_C);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetPrev() == nullptr);
+	MEMORY_CHECK(hTmp->GetNextHeap() == heap_C);
+	MEMORY_CHECK(hTmp->GetPreviousHeap() == nullptr);
 
-	hTmp = ((HeapTest *)hTmp)->DebugGetNext();
+	hTmp = hTmp->GetNextHeap();
 
 	MEMORY_CHECK(hTmp == heap_C);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetNext() == heap_B);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetPrev() == heap_D);
+	MEMORY_CHECK(hTmp->GetNextHeap() == heap_B);
+	MEMORY_CHECK(hTmp->GetPreviousHeap() == heap_D);
 
-	hTmp = ((HeapTest *)hTmp)->DebugGetNext();
+	hTmp = hTmp->GetNextHeap();
 
 	MEMORY_CHECK(hTmp == heap_B);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetNext() == heap_A);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetPrev() == heap_C);
+	MEMORY_CHECK(hTmp->GetNextHeap() == heap_A);
+	MEMORY_CHECK(hTmp->GetPreviousHeap() == heap_C);
 
-	hTmp = ((HeapTest *)hTmp)->DebugGetNext();
+	hTmp = hTmp->GetNextHeap();
 
 	MEMORY_CHECK(hTmp == heap_A);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetNext() == nullptr);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetPrev() == heap_B);
+	MEMORY_CHECK(hTmp->GetNextHeap() == nullptr);
+	MEMORY_CHECK(hTmp->GetPreviousHeap() == heap_B);
 
 	// Now remove last -----------------------------------------------------------
 	Mem::RemoveHeap(heap_A);
@@ -116,25 +115,25 @@ MEMORY_TEST(Add4Heaps_RemoveAllHeaps)
 	// Now walk through the heaps, make sure there is 3 of them
 
 	// get the head
-	hTmp = MemTest::DebugGetHeapHead();
+	hTmp = Arcspan::Testing::HeapListTestAccess::Head();
 
 	MEMORY_CHECK(hTmp != nullptr);
 
 	MEMORY_CHECK(hTmp == heap_D);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetNext() == heap_C);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetPrev() == nullptr);
+	MEMORY_CHECK(hTmp->GetNextHeap() == heap_C);
+	MEMORY_CHECK(hTmp->GetPreviousHeap() == nullptr);
 
-	hTmp = ((HeapTest *)hTmp)->DebugGetNext();
+	hTmp = hTmp->GetNextHeap();
 
 	MEMORY_CHECK(hTmp == heap_C);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetNext() == heap_B);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetPrev() == heap_D);
+	MEMORY_CHECK(hTmp->GetNextHeap() == heap_B);
+	MEMORY_CHECK(hTmp->GetPreviousHeap() == heap_D);
 
-	hTmp = ((HeapTest *)hTmp)->DebugGetNext();
+	hTmp = hTmp->GetNextHeap();
 
 	MEMORY_CHECK(hTmp == heap_B);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetNext() == nullptr);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetPrev() == heap_C);
+	MEMORY_CHECK(hTmp->GetNextHeap() == nullptr);
+	MEMORY_CHECK(hTmp->GetPreviousHeap() == heap_C);
 
 	// Now remove last  ------------------------------------------------
 	Mem::RemoveHeap(heap_B);
@@ -152,19 +151,19 @@ MEMORY_TEST(Add4Heaps_RemoveAllHeaps)
 	// Now walk through the heaps, make sure there is 2 of them
 
 	// get the head
-	hTmp = MemTest::DebugGetHeapHead();
+	hTmp = Arcspan::Testing::HeapListTestAccess::Head();
 
 	MEMORY_CHECK(hTmp != nullptr);
 
 	MEMORY_CHECK(hTmp == heap_D);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetNext() == heap_C);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetPrev() == nullptr);
+	MEMORY_CHECK(hTmp->GetNextHeap() == heap_C);
+	MEMORY_CHECK(hTmp->GetPreviousHeap() == nullptr);
 
-	hTmp = ((HeapTest *)hTmp)->DebugGetNext();
+	hTmp = hTmp->GetNextHeap();
 
 	MEMORY_CHECK(hTmp == heap_C);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetNext() == nullptr);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetPrev() == heap_D);
+	MEMORY_CHECK(hTmp->GetNextHeap() == nullptr);
+	MEMORY_CHECK(hTmp->GetPreviousHeap() == heap_D);
 
 	// Now remove last------------------------------------------------
 	Mem::RemoveHeap(heap_C);
@@ -182,13 +181,13 @@ MEMORY_TEST(Add4Heaps_RemoveAllHeaps)
 	// Now walk through the heaps, make sure there is 1 of them
 
 	// get the head
-	hTmp = MemTest::DebugGetHeapHead();
+	hTmp = Arcspan::Testing::HeapListTestAccess::Head();
 
 	MEMORY_CHECK(hTmp != nullptr);
 
 	MEMORY_CHECK(hTmp == heap_D);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetNext() == nullptr);
-	MEMORY_CHECK(((HeapTest *)hTmp)->DebugGetPrev() == nullptr);
+	MEMORY_CHECK(hTmp->GetNextHeap() == nullptr);
+	MEMORY_CHECK(hTmp->GetPreviousHeap() == nullptr);
 
 	// Now remove last------------------------------------------------
 	Mem::RemoveHeap(heap_D);
@@ -206,7 +205,7 @@ MEMORY_TEST(Add4Heaps_RemoveAllHeaps)
 	// Now walk through the heaps, make sure there is 1 of them
 
 	// get the head
-	hTmp = MemTest::DebugGetHeapHead();
+	hTmp = Arcspan::Testing::HeapListTestAccess::Head();
 
 	MEMORY_CHECK(hTmp == nullptr);
 
