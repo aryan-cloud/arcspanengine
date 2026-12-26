@@ -77,14 +77,14 @@ MEMORY_TEST(test1_trackCheck3)
 	MEMORY_CHECK(TEST_4_BYTE(p9));
 
 	// delete in specified
-	delete p9;
-	delete p3;
-	delete p1;
-	delete p8;
-	delete p0;
-	delete p6;
-	delete p4;
-	delete p5;
+	delete[] p9;
+	delete[] p3;
+	delete[] p1;
+	delete[] p8;
+	delete[] p0;
+	delete[] p6;
+	delete[] p4;
+	delete[] p5;
 
 	Mem::Info info;
 

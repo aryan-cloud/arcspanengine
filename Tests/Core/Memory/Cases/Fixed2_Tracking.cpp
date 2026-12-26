@@ -79,16 +79,16 @@ MEMORY_TEST(Fixed2_Tracking)
 	// datum - pA0
 	MEMORY_CHECK(pA0);
 
-	// Make sure they are next to each other
-	MEMORY_CHECK((size_t) pA1 == ( (size_t) pA0 + ( sizeof(Dog) + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA2 == ( (size_t) pA0 + 2 * ( sizeof(Dog) + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA3 == ( (size_t) pA0 + 3 * ( sizeof(Dog) + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA4 == ( (size_t) pA0 + 4 * ( sizeof(Dog) + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA5 == ( (size_t) pA0 + 5 * ( sizeof(Dog) + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA6 == ( (size_t) pA0 + 6 * ( sizeof(Dog) + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA7 == ( (size_t) pA0 + 7 * ( sizeof(Dog) + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA8 == ( (size_t) pA0 + 8 * ( sizeof(Dog) + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA9 == ( (size_t) pA0 + 9 * ( sizeof(Dog) + sizeof(Block) ) ));
+	const size_t slotStride = Arcspan::Testing::DefaultFixedSlotStride(sizeof(Dog), sizeof(Block));
+	MEMORY_CHECK((size_t) pA1 == ( (size_t) pA0 + slotStride ));
+	MEMORY_CHECK((size_t) pA2 == ( (size_t) pA0 + 2 * slotStride ));
+	MEMORY_CHECK((size_t) pA3 == ( (size_t) pA0 + 3 * slotStride ));
+	MEMORY_CHECK((size_t) pA4 == ( (size_t) pA0 + 4 * slotStride ));
+	MEMORY_CHECK((size_t) pA5 == ( (size_t) pA0 + 5 * slotStride ));
+	MEMORY_CHECK((size_t) pA6 == ( (size_t) pA0 + 6 * slotStride ));
+	MEMORY_CHECK((size_t) pA7 == ( (size_t) pA0 + 7 * slotStride ));
+	MEMORY_CHECK((size_t) pA8 == ( (size_t) pA0 + 8 * slotStride ));
+	MEMORY_CHECK((size_t) pA9 == ( (size_t) pA0 + 9 * slotStride ));
 
 	Mem::GetInfo(info);
 

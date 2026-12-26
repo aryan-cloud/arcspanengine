@@ -68,16 +68,16 @@ MEMORY_TEST(fixed_check1)
 	// datum - pA0
 	MEMORY_CHECK(pA0);
 
-	// Make sure they are next to each other
-	MEMORY_CHECK((size_t) pA1 == ( (size_t) pA0 + ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA2 == ( (size_t) pA0 + 2 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA3 == ( (size_t) pA0 + 3 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA4 == ( (size_t) pA0 + 4 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA5 == ( (size_t) pA0 + 5 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA6 == ( (size_t) pA0 + 6 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA7 == ( (size_t) pA0 + 7 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA8 == ( (size_t) pA0 + 8 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA9 == ( (size_t) pA0 + 9 * ( 200 + sizeof(Block) ) ));
+	const size_t slotStride = Arcspan::Testing::DefaultFixedSlotStride(200, sizeof(Block));
+	MEMORY_CHECK((size_t) pA1 == ( (size_t) pA0 + slotStride ));
+	MEMORY_CHECK((size_t) pA2 == ( (size_t) pA0 + 2 * slotStride ));
+	MEMORY_CHECK((size_t) pA3 == ( (size_t) pA0 + 3 * slotStride ));
+	MEMORY_CHECK((size_t) pA4 == ( (size_t) pA0 + 4 * slotStride ));
+	MEMORY_CHECK((size_t) pA5 == ( (size_t) pA0 + 5 * slotStride ));
+	MEMORY_CHECK((size_t) pA6 == ( (size_t) pA0 + 6 * slotStride ));
+	MEMORY_CHECK((size_t) pA7 == ( (size_t) pA0 + 7 * slotStride ));
+	MEMORY_CHECK((size_t) pA8 == ( (size_t) pA0 + 8 * slotStride ));
+	MEMORY_CHECK((size_t) pA9 == ( (size_t) pA0 + 9 * slotStride ));
 
 
 	Mem::GetInfo(info);
@@ -91,10 +91,10 @@ MEMORY_TEST(fixed_check1)
 	MEMORY_CHECK(info.PeakHeapCount == 1);
 	MEMORY_CHECK(info.PeakNumAlloc == 10);
 
-	delete pA2;
-	delete pA4;
-	delete pA5;
-	delete pA7;
+	delete[] pA2;
+	delete[] pA4;
+	delete[] pA5;
+	delete[] pA7;
 
 	Mem::GetInfo(info);
 
@@ -133,16 +133,16 @@ MEMORY_TEST(fixed_check1)
 	MEMORY_CHECK(pA0);
 
 	// Make sure they are next to each other
-	MEMORY_CHECK((size_t) pB0 == ( (size_t) pA0 + 7 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pB1 == ( (size_t) pA0 + 5 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pB2 == ( (size_t) pA0 + 4 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pB3 == ( (size_t) pA0 + 2 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pB4 == ( (size_t) pA0 + 10 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pB5 == ( (size_t) pA0 + 11 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pB6 == ( (size_t) pA0 + 12 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pB7 == ( (size_t) pA0 + 13 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pB8 == ( (size_t) pA0 + 14 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pB9 == ( (size_t) pA0 + 15 * ( 200 + sizeof(Block) ) ));
+	MEMORY_CHECK((size_t) pB0 == ( (size_t) pA0 + 7 * slotStride ));
+	MEMORY_CHECK((size_t) pB1 == ( (size_t) pA0 + 5 * slotStride ));
+	MEMORY_CHECK((size_t) pB2 == ( (size_t) pA0 + 4 * slotStride ));
+	MEMORY_CHECK((size_t) pB3 == ( (size_t) pA0 + 2 * slotStride ));
+	MEMORY_CHECK((size_t) pB4 == ( (size_t) pA0 + 10 * slotStride ));
+	MEMORY_CHECK((size_t) pB5 == ( (size_t) pA0 + 11 * slotStride ));
+	MEMORY_CHECK((size_t) pB6 == ( (size_t) pA0 + 12 * slotStride ));
+	MEMORY_CHECK((size_t) pB7 == ( (size_t) pA0 + 13 * slotStride ));
+	MEMORY_CHECK((size_t) pB8 == ( (size_t) pA0 + 14 * slotStride ));
+	MEMORY_CHECK((size_t) pB9 == ( (size_t) pA0 + 15 * slotStride ));
 
 	Mem::GetInfo(info);
 
@@ -155,10 +155,10 @@ MEMORY_TEST(fixed_check1)
 	MEMORY_CHECK(info.PeakHeapCount == 1);
 	MEMORY_CHECK(info.PeakNumAlloc == 16);
 
-	delete pB2;
-	delete pB4;
-	delete pB5;
-	delete pB6;
+	delete[] pB2;
+	delete[] pB4;
+	delete[] pB5;
+	delete[] pB6;
 
 	Mem::GetInfo(info);
 
@@ -187,11 +187,11 @@ MEMORY_TEST(fixed_check1)
 	MEMORY_CHECK(pA0);
 
 	// Make sure they are next to each other
-	MEMORY_CHECK((size_t) pC0 == ( (size_t) pA0 + 12 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pC1 == ( (size_t) pA0 + 11 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pC2 == ( (size_t) pA0 + 10 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pC3 == ( (size_t) pA0 + 4 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pC4 == ( (size_t) pA0 + 16 * ( 200 + sizeof(Block) ) ));
+	MEMORY_CHECK((size_t) pC0 == ( (size_t) pA0 + 12 * slotStride ));
+	MEMORY_CHECK((size_t) pC1 == ( (size_t) pA0 + 11 * slotStride ));
+	MEMORY_CHECK((size_t) pC2 == ( (size_t) pA0 + 10 * slotStride ));
+	MEMORY_CHECK((size_t) pC3 == ( (size_t) pA0 + 4 * slotStride ));
+	MEMORY_CHECK((size_t) pC4 == ( (size_t) pA0 + 16 * slotStride ));
 
 	Mem::GetInfo(info);
 

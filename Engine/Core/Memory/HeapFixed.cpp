@@ -2,20 +2,20 @@
 #include "HeapNormal.h"
 #include "Block.h"
 
-#include <cstring>
+#include <bit>
 #include <new>
 
 namespace Arcspan::Core::Memory
 {
-    HeapFixed::HeapFixed(HANDLE winHeap, void *pool, size_t count, size_t capacity,
-                         size_t stride, const char *name)
+    HeapFixed::HeapFixed(HANDLE winHeap, void *firstSlot, size_t count, size_t capacity,
+                         size_t stride, size_t alignment, const char *name)
         : Heap(winHeap, count * capacity, name, Type::FIXED),
-          freeHead(nullptr), overflow(nullptr), blockCapacity(capacity)
+          freeHead(nullptr), overflow(nullptr), blockCapacity(capacity), slotAlignment(alignment)
     {
-        unsigned char *firstSlot = static_cast<unsigned char *>(pool);
+        auto *slot = static_cast<unsigned char *>(firstSlot);
         for (size_t remaining = count; remaining != 0; --remaining)
         {
-            RecycleBlock(firstSlot + (remaining - 1) * stride);
+            RecycleBlock(slot + (remaining - 1) * stride);
         }
     }
 
@@ -34,18 +34,27 @@ namespace Arcspan::Core::Memory
 
     void *HeapFixed::Allocate(size_t bytes, const char *file, size_t line)
     {
-        if (freeHead == nullptr || bytes > blockCapacity)
+        return Allocate(bytes, std::align_val_t{__STDCPP_DEFAULT_NEW_ALIGNMENT__}, file, line);
+    }
+
+    void *HeapFixed::Allocate(size_t bytes, std::align_val_t required, const char *file, size_t line)
+    {
+        const size_t alignment = static_cast<size_t>(required);
+        if (!std::has_single_bit(alignment))
+        {
+            throw std::bad_alloc();
+        }
+        if (freeHead == nullptr || bytes > blockCapacity || alignment > slotAlignment)
         {
             if (overflow != nullptr)
             {
-                return overflow->Allocate(bytes, Mem::Align::Default, file, line);
+                return overflow->Allocate(bytes, Mem::Align::Default, required, file, line);
             }
             throw std::bad_alloc();
         }
 
         void *storage = freeHead;
-        // Slot addresses may only be four-byte aligned, even with eight-byte pointers.
-        std::memcpy(&freeHead, storage, sizeof(freeHead));
+        freeHead = freeHead->next;
         void *payload = static_cast<unsigned char *>(storage) + sizeof(Block);
         Block *block = ::new (storage) Block(*this, payload, blockCapacity, file, line);
         TrackBlock(*block);
@@ -54,7 +63,6 @@ namespace Arcspan::Core::Memory
 
     void HeapFixed::RecycleBlock(void *storage) noexcept
     {
-        std::memcpy(storage, &freeHead, sizeof(freeHead));
-        freeHead = storage;
+        freeHead = ::new (storage) FreeSlot{freeHead};
     }
 }

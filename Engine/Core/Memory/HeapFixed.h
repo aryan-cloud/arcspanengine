@@ -11,19 +11,26 @@ namespace Arcspan::Core::Memory
     public:
         static const uint32_t FreeHeapExtra = 4 * 1024;
 
-        HeapFixed(HANDLE winHeap, void *pool, size_t count, size_t capacity,
-                  size_t stride, const char *name);
+        HeapFixed(HANDLE winHeap, void *firstSlot, size_t count, size_t capacity,
+                  size_t stride, size_t alignment, const char *name);
 
         void SetOverflowHeap(Heap *heap);
         Heap *GetOverflowHeap() const;
         void *Allocate(size_t bytes, const char *file, size_t line);
+        void *Allocate(size_t bytes, std::align_val_t required, const char *file, size_t line);
 
     private:
+        struct FreeSlot
+        {
+            FreeSlot *next;
+        };
+
         void RecycleBlock(void *storage) noexcept override;
 
-        void *freeHead;
+        FreeSlot *freeHead;
         HeapNormal *overflow;
         size_t blockCapacity;
+        size_t slotAlignment;
     };
 }
 

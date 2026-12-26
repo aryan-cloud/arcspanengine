@@ -113,14 +113,14 @@ MEMORY_TEST(test1_heapcCheck)
 	MEMORY_CHECK(HeapInfo.PeakNumAlloc == 2);
 	MEMORY_CHECK(HeapInfo.TotalSize == 500 * 1024);
 
-	delete p0;
-	delete p1;
-	delete p2;
-	delete p3;
-	delete p4;
-	delete p5;
-	delete p6;
-	delete p7;
+	delete[] p0;
+	delete[] p1;
+	delete[] p2;
+	delete[] p3;
+	delete[] p4;
+	delete[] p5;
+	delete[] p6;
+	delete[] p7;
 
 	Mem::GetInfo(info);
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 
 namespace Arcspan::Testing
@@ -14,6 +16,17 @@ namespace Arcspan::Testing
     };
 
     void Check(bool passed, const char* expression, const char* file, int line);
+
+    constexpr std::size_t DefaultFixedSlotStride(std::size_t capacity, std::size_t headerSize)
+    {
+        constexpr std::size_t alignment = __STDCPP_DEFAULT_NEW_ALIGNMENT__;
+        return ((headerSize + capacity + alignment - 1) / alignment) * alignment;
+    }
+
+    inline bool IsAligned(const void* address, std::size_t alignment)
+    {
+        return reinterpret_cast<std::uintptr_t>(address) % alignment == 0;
+    }
 }
 
 #define MEMORY_TEST(name) \

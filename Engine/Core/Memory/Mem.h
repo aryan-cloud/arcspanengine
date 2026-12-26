@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <new>
 
 namespace Arcspan::Core::Memory
 {
@@ -45,14 +46,17 @@ namespace Arcspan::Core::Memory
         static Code Destroy();
         static Code NormalHeap(HeapNormal *&heap, unsigned int heapSize, const char *name);
         static Code FixedHeap(HeapFixed *&heap, unsigned int numBlocks, int bytesPerBlock, const char *name);
+        // Pools support the default new alignment or a larger power-of-two alignment.
+        static Code FixedHeap(HeapFixed *&heap, unsigned int numBlocks, int bytesPerBlock, const char *name,
+                              std::align_val_t alignment);
         static Code RemoveHeap(Heap *heap);
         static Code GetInfo(Info &info);
         static Code GetHeapByAddr(Heap *&heap, void *address);
         static Block *DebugGetGlobalTrackingHead();
 
         // Used by heap allocation and the global delete overloads.
-        static void Track(Block &block);
-        static void Untrack(Block &block);
+        static void Track(Block &block) noexcept;
+        static void Untrack(Block &block) noexcept;
         static bool ReleaseIfTracked(void *address) noexcept;
 
     protected:
@@ -72,6 +76,11 @@ namespace Arcspan::Core::Memory
         void AddHeap(Heap &heap);
         void ClearOverflowHeap(const Heap *heap);
         static Block *FindBlock(const void *address) noexcept;
+        bool GrowAllocationIndex() noexcept;
+
+        Block **allocationIndex = nullptr;
+        size_t indexCapacity = 0;
+        bool indexAvailable = true;
     };
 }
 

@@ -9,8 +9,6 @@ namespace Arcspan::Core::Memory
 {
     class Heap;
 
-    // Fixed pool slots can start on a four-byte boundary in an x64 build.
-    #pragma pack(push, 4)
     class Block
     {
     public:
@@ -55,7 +53,6 @@ namespace Arcspan::Core::Memory
         size_t allocationSize;
         char fileName[NameSize];
     };
-    #pragma pack(pop)
 }
 
 #endif

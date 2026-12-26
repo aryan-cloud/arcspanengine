@@ -11,6 +11,7 @@ namespace Arcspan::Core::Memory
     public:
         HeapNormal(HANDLE winHeap, size_t heapSize, const char *name);
         void *Allocate(size_t bytes, Mem::Align alignment, const char *file, size_t line);
+        void *Allocate(size_t bytes, Mem::Align alignment, std::align_val_t required, const char *file, size_t line);
     };
 }
 

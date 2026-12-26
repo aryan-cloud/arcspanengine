@@ -1,7 +1,10 @@
 #include "HeapNormal.h"
 #include "Block.h"
 
+#include <algorithm>
+#include <bit>
 #include <cstring>
+#include <memory>
 #include <new>
 
 namespace Arcspan::Core::Memory
@@ -117,33 +120,36 @@ namespace Arcspan::Core::Memory
 
     void *HeapNormal::Allocate(size_t bytes, Mem::Align alignment, const char *file, size_t line)
     {
+        return Allocate(bytes, alignment, std::align_val_t{__STDCPP_DEFAULT_NEW_ALIGNMENT__}, file, line);
+    }
+
+    void *HeapNormal::Allocate(size_t bytes, Mem::Align alignment, std::align_val_t required,
+                               const char *file, size_t line)
+    {
         const uint32_t shift = static_cast<uint32_t>(alignment);
-        if (shift > static_cast<uint32_t>(Mem::Align::Byte_256))
+        const size_t requiredBytes = static_cast<size_t>(required);
+        if (shift > static_cast<uint32_t>(Mem::Align::Byte_256) || !std::has_single_bit(requiredBytes))
         {
             throw std::bad_alloc();
         }
 
-        size_t boundary = size_t(4) << shift;
-        if (boundary < alignof(void *))
-        {
-            boundary = alignof(void *);
-        }
-        const size_t mask = boundary - 1;
-        const size_t overhead = sizeof(Block) + mask;
+        const size_t boundary = std::max({size_t{4} << shift, requiredBytes, size_t{__STDCPP_DEFAULT_NEW_ALIGNMENT__}});
+        const size_t padding = boundary - 1;
         const size_t payloadBytes = bytes == 0 ? 1 : bytes;
-        if (payloadBytes > SIZE_MAX - overhead)
+        if (payloadBytes > SIZE_MAX - sizeof(Block) - padding)
         {
             throw std::bad_alloc();
         }
 
-        void *storage = HeapAlloc(mWinHeapHandle, 0, overhead + payloadBytes);
+        size_t space = padding + payloadBytes;
+        void *storage = HeapAlloc(mWinHeapHandle, 0, sizeof(Block) + space);
         if (storage == nullptr)
         {
             throw std::bad_alloc();
         }
 
-        const uintptr_t afterHeader = reinterpret_cast<uintptr_t>(storage) + sizeof(Block);
-        void *payload = reinterpret_cast<void *>((afterHeader + mask) & ~mask);
+        void *afterHeader = static_cast<unsigned char *>(storage) + sizeof(Block);
+        void *payload = std::align(boundary, payloadBytes, afterHeader, space);
         Block *block = ::new (storage) Block(*this, payload, bytes, file, line);
         TrackBlock(*block);
         return payload;

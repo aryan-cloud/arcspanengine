@@ -80,16 +80,16 @@ MEMORY_TEST(Fixed_Tracking)
 	// datum - pA0
 	MEMORY_CHECK(pA0);
 
-	// Make sure they are next to each other
-	MEMORY_CHECK((size_t) pA1 == ( (size_t) pA0 + ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA2 == ( (size_t) pA0 + 2 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA3 == ( (size_t) pA0 + 3 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA4 == ( (size_t) pA0 + 4 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA5 == ( (size_t) pA0 + 5 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA6 == ( (size_t) pA0 + 6 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA7 == ( (size_t) pA0 + 7 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA8 == ( (size_t) pA0 + 8 * ( 200 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA9 == ( (size_t) pA0 + 9 * ( 200 + sizeof(Block) ) ));
+	const size_t slotStride = Arcspan::Testing::DefaultFixedSlotStride(200, sizeof(Block));
+	MEMORY_CHECK((size_t) pA1 == ( (size_t) pA0 + slotStride ));
+	MEMORY_CHECK((size_t) pA2 == ( (size_t) pA0 + 2 * slotStride ));
+	MEMORY_CHECK((size_t) pA3 == ( (size_t) pA0 + 3 * slotStride ));
+	MEMORY_CHECK((size_t) pA4 == ( (size_t) pA0 + 4 * slotStride ));
+	MEMORY_CHECK((size_t) pA5 == ( (size_t) pA0 + 5 * slotStride ));
+	MEMORY_CHECK((size_t) pA6 == ( (size_t) pA0 + 6 * slotStride ));
+	MEMORY_CHECK((size_t) pA7 == ( (size_t) pA0 + 7 * slotStride ));
+	MEMORY_CHECK((size_t) pA8 == ( (size_t) pA0 + 8 * slotStride ));
+	MEMORY_CHECK((size_t) pA9 == ( (size_t) pA0 + 9 * slotStride ));
 
 	Mem::GetInfo(info);
 
@@ -102,12 +102,12 @@ MEMORY_TEST(Fixed_Tracking)
 	MEMORY_CHECK(info.PeakHeapCount == 1);
 	MEMORY_CHECK(info.PeakNumAlloc == 10);
 
-	delete pA0;
-	delete pA8;
-	delete pA3;
-	delete pA7;
-	delete pA5;
-	delete pA9;
+	delete[] pA0;
+	delete[] pA8;
+	delete[] pA3;
+	delete[] pA7;
+	delete[] pA5;
+	delete[] pA9;
 
 	Mem::GetInfo(info);
 

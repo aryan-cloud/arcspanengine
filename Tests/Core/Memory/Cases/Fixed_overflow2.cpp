@@ -80,16 +80,16 @@ MEMORY_TEST(fixed_overflow2)
 	// datum - pA0
 	MEMORY_CHECK(pA0);
 
-	// Make sure they are next to each other
-	MEMORY_CHECK((size_t) pA1 == ( (size_t) pA0 + ( 512 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA2 == ( (size_t) pA0 + 2 * ( 512 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA3 == ( (size_t) pA0 + 3 * ( 512 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA4 == ( (size_t) pA0 + 4 * ( 512 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA5 == ( (size_t) pA0 + 5 * ( 512 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA6 == ( (size_t) pA0 + 6 * ( 512 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA7 == ( (size_t) pA0 + 7 * ( 512 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA8 == ( (size_t) pA0 + 8 * ( 512 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pA9 == ( (size_t) pA0 + 9 * ( 512 + sizeof(Block) ) ));
+	const size_t slotStride = Arcspan::Testing::DefaultFixedSlotStride(512, sizeof(Block));
+	MEMORY_CHECK((size_t) pA1 == ( (size_t) pA0 + slotStride ));
+	MEMORY_CHECK((size_t) pA2 == ( (size_t) pA0 + 2 * slotStride ));
+	MEMORY_CHECK((size_t) pA3 == ( (size_t) pA0 + 3 * slotStride ));
+	MEMORY_CHECK((size_t) pA4 == ( (size_t) pA0 + 4 * slotStride ));
+	MEMORY_CHECK((size_t) pA5 == ( (size_t) pA0 + 5 * slotStride ));
+	MEMORY_CHECK((size_t) pA6 == ( (size_t) pA0 + 6 * slotStride ));
+	MEMORY_CHECK((size_t) pA7 == ( (size_t) pA0 + 7 * slotStride ));
+	MEMORY_CHECK((size_t) pA8 == ( (size_t) pA0 + 8 * slotStride ));
+	MEMORY_CHECK((size_t) pA9 == ( (size_t) pA0 + 9 * slotStride ));
 
 	Mem::GetInfo(info);
 
@@ -128,9 +128,9 @@ MEMORY_TEST(fixed_overflow2)
 
 	MEMORY_CHECK(strcmp(heapInfo.Name, "HEAP_OVERFLOW") == 0);
 
-	delete pB0;
-	delete pA1;
-	delete pA5;
+	delete[] pB0;
+	delete[] pA1;
+	delete[] pA5;
 
 	Mem::GetInfo(info);
 	// CHECK the global memory
@@ -152,8 +152,8 @@ MEMORY_TEST(fixed_overflow2)
 	MEMORY_CHECK(TEST_4_BYTE(pC2));
 	MEMORY_CHECK(TEST_4_BYTE(pC3));
 
-	MEMORY_CHECK((size_t) pC0 == ( (size_t) pA0 + 5 * ( 512 + sizeof(Block) ) ));
-	MEMORY_CHECK((size_t) pC1 == ( (size_t) pA0 + 1 * ( 512 + sizeof(Block) ) ));
+	MEMORY_CHECK((size_t) pC0 == ( (size_t) pA0 + 5 * slotStride ));
+	MEMORY_CHECK((size_t) pC1 == ( (size_t) pA0 + 1 * slotStride ));
 
 	memResult = Mem::GetHeapByAddr(pTmp, pC2);
 	MEMORY_CHECK(memResult == Mem::Code::OK);
