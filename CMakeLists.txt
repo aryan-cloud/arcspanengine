@@ -5,6 +5,7 @@ project(ArcspanEngine LANGUAGES CXX)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_subdirectory(Engine)
+add_subdirectory(Sandbox)
 
 include(CTest)
 if(BUILD_TESTING)
