@@ -12,6 +12,15 @@ target_compile_features(ArcspanMemory PUBLIC cxx_std_23)
 target_include_directories(ArcspanMemory PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Core/Memory")
 target_compile_definitions(ArcspanMemory PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX)
 
+add_library(ArcspanFileSystem STATIC
+    Core/FileSystem/FileSystem.cpp
+    Core/FileSystem/Windows/File.cpp
+)
+add_library(Arcspan::FileSystem ALIAS ArcspanFileSystem)
+target_compile_features(ArcspanFileSystem PUBLIC cxx_std_23)
+target_include_directories(ArcspanFileSystem PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Core/FileSystem/Include")
+target_compile_definitions(ArcspanFileSystem PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+
 add_library(ArcspanPlatform STATIC Platform/Windows/Window.cpp)
 add_library(Arcspan::Platform ALIAS ArcspanPlatform)
 target_compile_features(ArcspanPlatform PUBLIC cxx_std_23)
