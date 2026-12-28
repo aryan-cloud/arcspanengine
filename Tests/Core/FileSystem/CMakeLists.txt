@@ -1,0 +1,10 @@
+add_executable(ArcspanFileSystemTests FileSystemTests.cpp)
+target_link_libraries(ArcspanFileSystemTests PRIVATE Arcspan::FileSystem)
+
+set(test_source "${CMAKE_CURRENT_SOURCE_DIR}/FileSystemTests.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${test_source}")
+file(STRINGS "${test_source}" case_entries REGEX "^[ \t]+\\{\"[A-Za-z][A-Za-z0-9]*\", ")
+foreach(entry IN LISTS case_entries)
+    string(REGEX REPLACE "^[ \t]+\\{\"([A-Za-z][A-Za-z0-9]*)\".*" "\\1" case_name "${entry}")
+    add_test(NAME "FileSystem.${case_name}" COMMAND ArcspanFileSystemTests "${case_name}")
+endforeach()
