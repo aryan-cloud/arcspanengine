@@ -1,0 +1,42 @@
+//-----------------------------------------------------------------------------
+// Copyright 2025, Ed Keenan, all rights reserved.
+//-----------------------------------------------------------------------------
+
+//---------------------------------------------------------------------------
+// HEADER FILES:
+//---------------------------------------------------------------------------
+
+#include "TestSupport.h"
+#include "Arcspan/Math.h"
+
+using namespace Arcspan::Math;
+
+//---------------------------------------------------------------------------
+// TESTS:
+//---------------------------------------------------------------------------
+
+MATH_TEST(Mat4_Special_Matrix_Zero)
+{
+
+	Mat4 A;
+
+	MATH_CHECK(A[m0] == 0.0f);
+	MATH_CHECK(A[m1] == 0.0f);
+	MATH_CHECK(A[m2] == 0.0f);
+	MATH_CHECK(A[m3] == 0.0f);
+	MATH_CHECK(A[m4] == 0.0f);
+	MATH_CHECK(A[m5] == 0.0f);
+	MATH_CHECK(A[m6] == 0.0f);
+	MATH_CHECK(A[m7] == 0.0f);
+	MATH_CHECK(A[m8] == 0.0f);
+	MATH_CHECK(A[m9] == 0.0f);
+	MATH_CHECK(A[m10] == 0.0f);
+	MATH_CHECK(A[m11] == 0.0f);
+	MATH_CHECK(A[m12] == 0.0f);
+	MATH_CHECK(A[m13] == 0.0f);
+	MATH_CHECK(A[m14] == 0.0f);
+	MATH_CHECK(EqualFloat(A[m15],0.0f));
+
+}
+
+// --- End of File ---

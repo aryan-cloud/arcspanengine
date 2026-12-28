@@ -1,0 +1,97 @@
+//-----------------------------------------------------------------------------
+// Copyright 2025, Ed Keenan, all rights reserved.
+//-----------------------------------------------------------------------------
+
+//---------------------------------------------------------------------------
+// HEADER FILES:
+//---------------------------------------------------------------------------
+
+#include "TestSupport.h"
+#include "Arcspan/Math.h"
+
+using namespace Arcspan::Math;
+
+
+bool Mat3_SubEqual_Mat3_REF_TEST(Mat3 &r)
+{
+	static_cast<void>(r);
+	return true;
+}
+
+
+//---------------------------------------------------------------------------
+// TESTS:
+//---------------------------------------------------------------------------
+
+MATH_TEST(Mat3_SubEqual_Mat3)
+{
+
+	Vec3 V0(30.0f, 29.0f, 28.0f);
+	Vec3 V1(26.0f, 25.0f, 24.0f);
+	Vec3 V2(22.0f, 21.0f, 20.0f);
+
+	Mat3 A(V0, V1, V2);
+
+	MATH_CHECK(A[m0] == 30.0f);
+	MATH_CHECK(A[m1] == 29.0f);
+	MATH_CHECK(A[m2] == 28.0f);
+
+	MATH_CHECK(A[m4] == 26.0f);
+	MATH_CHECK(A[m5] == 25.0f);
+	MATH_CHECK(A[m6] == 24.0f);
+
+	MATH_CHECK(A[m8] == 22.0f);
+	MATH_CHECK(A[m9] == 21.0f);
+	MATH_CHECK(A[m10] == 20.0f);
+
+	Vec3 V4(20.0f, 21.0f, 22.0f);
+	Vec3 V5(24.0f, 25.0f, 26.0f);
+	Vec3 V6(28.0f, 29.0f, 30.0f);
+	Vec3 V7(32.0f, 33.0f, 34.0f);
+
+	Mat3 B(V4, V5, V6);
+
+	MATH_CHECK(B[m0] == 20.0f);
+	MATH_CHECK(B[m1] == 21.0f);
+	MATH_CHECK(B[m2] == 22.0f);
+
+	MATH_CHECK(B[m4] == 24.0f);
+	MATH_CHECK(B[m5] == 25.0f);
+	MATH_CHECK(B[m6] == 26.0f);
+
+	MATH_CHECK(B[m8] == 28.0f);
+	MATH_CHECK(B[m9] == 29.0f);
+	MATH_CHECK(B[m10] == 30.0f);
+
+	//A -= B;
+	bool status = Mat3_SubEqual_Mat3_REF_TEST(A -= B);
+	MATH_CHECK(status == true);
+
+	MATH_CHECK(B[m0] == 20.0f);
+	MATH_CHECK(B[m1] == 21.0f);
+	MATH_CHECK(B[m2] == 22.0f);
+
+	MATH_CHECK(B[m4] == 24.0f);
+	MATH_CHECK(B[m5] == 25.0f);
+	MATH_CHECK(B[m6] == 26.0f);
+
+	MATH_CHECK(B[m8] == 28.0f);
+	MATH_CHECK(B[m9] == 29.0f);
+	MATH_CHECK(B[m10] == 30.0f);
+
+	MATH_CHECK(A[m0] == 10.0f);
+	MATH_CHECK(A[m1] == 8.0f);
+	MATH_CHECK(A[m2] == 6.0f);
+
+	MATH_CHECK(A[m4] == 2.0f);
+	MATH_CHECK(A[m5] == 0.0f);
+	MATH_CHECK(A[m6] == -2.0f);
+
+	MATH_CHECK(A[m8] == -6.0f);
+	MATH_CHECK(A[m9] == -8.0f);
+	MATH_CHECK(A[m10] == -10.0f);
+
+
+}
+
+// ---  End of File ---

@@ -1,0 +1,63 @@
+//-----------------------------------------------------------------------------
+// Copyright 2025, Ed Keenan, all rights reserved.
+//-----------------------------------------------------------------------------
+
+//---------------------------------------------------------------------------
+// HEADER FILES:
+//---------------------------------------------------------------------------
+
+#include "TestSupport.h"
+#include "Arcspan/Math.h"
+
+using namespace Arcspan::Math;
+
+//---------------------------------------------------------------------------
+// TESTS:
+//---------------------------------------------------------------------------
+
+MATH_TEST(Combo_VectCrossAddSubMatrixMult)
+{
+
+	Vec3 A(1.0f, 2.0f, 3.0f);
+	Vec3 B(10.0f, 11.0f, 12.0f);
+	Vec3 C;
+
+	MATH_CHECK(A[x] == 1.0f);
+	MATH_CHECK(A[y] == 2.0f);
+	MATH_CHECK(A[z] == 3.0f);
+
+	MATH_CHECK(B[x] == 10.0f);
+	MATH_CHECK(B[y] == 11.0f);
+	MATH_CHECK(B[z] == 12.0f);
+
+	C = A + (A - B).cross(B);
+	Vec3 D = C.dot(A) * B;
+
+	MATH_CHECK(D[x] == 140.0f);
+	MATH_CHECK(D[y] == 154.0f);
+	MATH_CHECK(D[z] == 168.0f);
+
+	MATH_CHECK(C[x] == -8.0f);
+	MATH_CHECK(C[y] == 20.0f);
+	MATH_CHECK(C[z] == -6.0f);
+
+	MATH_CHECK(A[x] == 1.0f);
+	MATH_CHECK(A[y] == 2.0f);
+	MATH_CHECK(A[z] == 3.0f);
+
+	MATH_CHECK(B[x] == 10.0f);
+	MATH_CHECK(B[y] == 11.0f);
+	MATH_CHECK(B[z] == 12.0f);
+
+	Mat4 M( Vec4(A,0), Vec4(B,0), Vec4(C,0), Vec4(D,1) );
+
+	Vec4 V = Vec4(B,1) * M;
+
+	MATH_CHECK(V[x] == 164.0f);
+	MATH_CHECK(V[y] == 535.0f);
+	MATH_CHECK(V[z] == 258.0f);
+	MATH_CHECK( EqualFloat(V[w],1.0f) );
+
+}
+
+// ---  End of File ---
