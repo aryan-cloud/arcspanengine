@@ -13,7 +13,7 @@
 | `Engine/Core/Math/Source/` | Scalar implementations and private inversion and normalization helpers |
 | `Tests/Core/Math/` | Standalone runner and individually registered CTest cases |
 
-`Vec3` and `Vec4` store float components. `Mat3` handles three-dimensional linear operations, while `Mat4` also handles homogeneous transforms. `Rot`, `Scale`, and `Trans` initialize specialized `Mat4` values. `Vec3App` provides interpolation, `Trig` wraps scalar trig functions, and `Util` implements absolute comparisons. `Mat4Proxy` is an empty compatibility type.
+`Vec2`, `Vec3`, and `Vec4` store float components. `Mat3` handles three-dimensional linear operations, while `Mat4` also handles homogeneous transforms. `Rot`, `Scale`, and `Trans` initialize specialized `Mat4` values. `Quat` represents rotations, composes and interpolates them, and converts to and from rotation matrices. `Vec3App` provides interpolation, `Trig` wraps scalar trig functions, and `Util` implements absolute comparisons. `Mat4Proxy` is an empty compatibility type. See the [quaternion engineering guide](Quaternion.md) for derivations and failure contracts.
 
 ```mermaid
 classDiagram
@@ -24,6 +24,10 @@ classDiagram
     Mat3 ..> Vec3 : rows
     Vec3 ..> Vec3Proxy : length
     Vec3App ..> Vec3 : interpolation
+    Quat ..> Vec3 : rotates
+    Quat ..> Mat4 : matrix conversion
+    Quat ..> Rot : rotation adapter
+    Vec2 ..> Util : component comparisons
 ```
 
 Link a consumer with `target_link_libraries(MyTarget PRIVATE Arcspan::Math)` and include `<Arcspan/Math.h>` or a specific header such as `<Arcspan/Math/Vec3.h>`. The CMake target supplies the include directory and C++23 requirement.
@@ -44,8 +48,10 @@ The x64 sizes and alignments below are checked at compile time in the math tests
 
 | Type | sizeof | alignof | Stored values |
 | --- | ---: | ---: | --- |
+| `Vec2` | 8 | 4 | XY floats with no padding |
 | `Vec3` | 16 | 16 | XYZ floats followed by four bytes of padding |
 | `Vec4` | 16 | 16 | XYZW floats |
+| `Quat` | 16 | 16 | Imaginary XYZ followed by real W, with no padding |
 | `Mat3` | 64 | 16 | Sixteen float slots. The logical 3×3 uses the top-left block. |
 | `Mat4`, `Rot`, `Scale`, `Trans` | 64 | 16 | Sixteen row-major floats. Derived types add no fields. |
 | `Vec3Proxy` | 12 | 4 | Three floats |
@@ -53,8 +59,10 @@ The x64 sizes and alignments below are checked at compile time in the math tests
 | `Mat4Proxy`, `Vec3App`, `Trig`, `Util` | 1 | 1 | Empty types |
 
 ```text
+Vec2  [ x | y ]
 Vec3  [ x | y | z | padding ]
 Vec4  [ x | y | z | w       ]
+Quat  [ x | y | z | w       ]
 
 Mat4             Mat3
 [ m0  m1  m2  m3 ]       [ m0  m1  m2  -- ]
@@ -66,6 +74,8 @@ Mat4             Mat3
 The unused `Mat3` slots are float members rather than C++ padding. Three-dimensional operations use only the logical block. For example, constructing a `Mat3` from a `Mat4` copies all slots, whereas a computed inverse publishes only the logical block and initializes the other slots to zero. Use the public accessors and row APIs for the logical elements. The alignment is suitable for arrays of 16-byte-aligned values and future 128-bit operations. It supplies neither a usable fourth component for `Vec3` nor a 32-byte alignment guarantee.
 
 ## 5. Vectors
+
+`Vec2` is the packed two-float type for texture coordinates, input, screen positions and vertex attributes. It uses the same X/Y enum access as `Vec3` and a float return from `len()`. Its scalar cross product is $a_xb_y-a_yb_x$, the signed area of the parallelogram. Its unsigned angle is $\operatorname{atan2}(|a\times b|,a\cdot b)$. It checks zero and non-finite inputs before calculating the angle, and returns zero for an undefined angle. Double intermediates protect normalization and the angle calculation across the finite float range. `lenSqr()`, `distance()` and `distanceSqr()` return floats, so results beyond float range produce infinity. `Vec2::Lerp(a,b,t)` preserves the exact inputs at zero and one, and extrapolates for finite values outside that range.
 
 Addition, subtraction, and scalar multiplication are componentwise. The dot product is $a\cdot b=\sum_i a_i b_i$. Its symmetry is useful for testing, and $\|a\|=\sqrt{a\cdot a}$. The 3D cross product follows
 
@@ -101,6 +111,8 @@ Output is assigned only after a complete inverse fits in finite float components
 
 ## 7. Transformations
 
+Quaternion composition follows the matrix order. `a * b` applies `a` first and `b` second, and is implemented as the reversed Hamilton product. `Quat::Nlerp` and `Quat::Slerp` normalize inputs and follow the shortest arc. See the [quaternion guide](Quaternion.md) for the axis-angle, composition, and interpolation formulas.
+
 - `Trans(tx,ty,tz)` applies a translation. `Scale(sx,sy,sz)` applies per-axis scaling. A single negative scale reflects handedness.
 - `Rot(Rot1::Z, angle)` applies a principal-axis rotation. The six `Rot3` modes select application order. For example, `Rot3::ZXY` applies Z, X, then Y, with angle arguments still in X, Y, Z order.
 - `Rot(Axis::AxisAngle, axis, angle)` normalizes a finite nonzero axis and uses the row-vector form of Rodrigues' formula. `Axis::UnitAxisAngle` requires a length within eight float machine epsilons of one and re-normalizes to correct rounding. Invalid inputs give identity.
@@ -132,14 +144,18 @@ int main()
 {
     using namespace Arcspan::Math;
 
+    const Vec2 uv = Vec2::Lerp(Vec2(), Vec2(1.0f, 1.0f), 0.25f);
+    if (!uv.isEqual(Vec2(0.25f, 0.25f), 0.0f))
+        return 4;
+
     const Vec3 start(1.0f, 2.0f, 3.0f);
     const Vec3 destination(5.0f, 2.0f, 3.0f);
     Vec3 animated;
     Vec3App::Lerp(animated, start, destination, 0.25f);
 
     const Rot facing(Orient::LocalToWorld, Vec3(0.0f, 1.0f, 1.0f), Vec3(0.0f, 1.0f, 0.0f));
-    const Rot spin(Axis::AxisAngle, Vec3(0.0f, 1.0f, 0.0f), 45.0f * MATH_PI_180);
-    const Mat4 model = Scale(2.0f, 1.0f, 1.0f) * spin * facing * Trans(animated);
+    const Quat spin = Quat::Slerp(Quat(Identity), Quat(Rot1::Y, MATH_PI2), 0.5f);
+    const Mat4 model = Scale(2.0f, 1.0f, 1.0f) * spin.toMatrix() * facing * Trans(animated);
     const Vec4 point(1.0f, 0.0f, 0.0f, 1.0f);
     const Vec4 direction(1.0f, 0.0f, 0.0f, 0.0f);
     const Vec4 worldPoint = point * model;
@@ -171,9 +187,11 @@ cmake --build build/math --config Release
 ctest --test-dir build/math -C Release --output-on-failure
 ```
 
-Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` for the standalone test executable. The test runner accepts one case name, and CMake registers each `MATH_TEST` declaration as a `Math.*` entry. The suite contains 262 math cases (250 PA2 cases and 12 numerical cases) within 378 engine cases. The numerical cases check matrix round trips in both multiplication orders, constructor/setter parity, rotation determinant and orthogonality, failure contracts, finite results, and the compiled layouts. Three cases each run 10,000 samples using fixed Mersenne Twister seeds and a fixed integer-to-float mapping. They cover well-conditioned 4×4 and 3×3 matrices, non-perpendicular orientation inputs, and nearly collinear orientation inputs. The last case uses 5,000 nearly parallel and 5,000 nearly opposite pairs above the fallback threshold.
+Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` for the standalone test executable. The runner accepts one case name, and CMake registers each `MATH_TEST` declaration as a `Math.*` entry. The suite contains 280 math cases within 396 engine cases. That includes the 262 existing math cases and 18 new cases covering `Vec2`, quaternion arithmetic, matrix conversion, rotation and interpolation. Compile-time checks verify the new types' size, alignment, component order, standard layout, and trivial copyability.
 
-The Windows x64 MSVC Debug and Release builds each passed all 378 cases. The separately instrumented MSVC AddressSanitizer build passed all 262 math cases. The `/W4` builds report C4324 for the intentional tail padding in `Vec3`.
+Four new cases each run 10,000 samples with fixed Mersenne Twister seeds and a deterministic integer-to-float mapping. They cover `Vec2` geometry, quaternion arithmetic, quaternion rotations and quaternion interpolation. The existing 10,000-sample cases for well-conditioned matrices, orientations and nearly collinear inputs continue to run.
+
+Windows x64 MSVC Debug and Release each passed all 396 tests. The separately instrumented MSVC AddressSanitizer build passed all 280 math tests. The math runner executed 1,026,087 assertions per run, including 270,238 in the new cases. The `/W4` builds report C4324 for the intentional tail padding in `Vec3`.
 
 ## 11. Future SIMD optimization
 
@@ -181,4 +199,4 @@ Use the scalar implementation as the correctness reference. An SSE backend can u
 
 ## 12. Future extensions
 
-Potential additions include `Vec2`, quaternions and SLERP, a position/rotation/scale transform type, perspective and orthographic projection, LookAt view matrices, bounding volumes, and frustum calculations. Their API and renderer conventions belong in separate changes.
+Potential additions include a position/rotation/scale transform type, perspective and orthographic projection, LookAt view matrices, bounding volumes, frustum calculations, and skeletal animation using the quaternion APIs. Their API and renderer conventions belong in separate changes.
