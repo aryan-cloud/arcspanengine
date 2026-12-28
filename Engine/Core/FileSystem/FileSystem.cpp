@@ -27,6 +27,11 @@ namespace Arcspan
         }
 
         const auto normalized = relativePath.lexically_normal();
+        if (normalized.has_root_path())
+        {
+            throw std::invalid_argument("Normalized path must remain relative");
+        }
+
         for (const auto& component : normalized)
         {
             if (component == std::filesystem::path(".."))

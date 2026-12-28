@@ -201,6 +201,42 @@ namespace
         ExpectError<std::invalid_argument>([&] { (void)files.Open(L"C:file.bin", Mode::Read); });
     }
 
+    void RejectRootedPathAfterNormalization(const fs::path& root)
+    {
+        const FileSystem files(root);
+        const fs::path path = L"assets/../C:/file.bin";
+        Check(!path.has_root_path(), "The input path starts as relative");
+        Check(path.lexically_normal().has_root_path(), "Normalization produces a rooted path");
+        ExpectError<std::invalid_argument>([&] { (void)files.Open(path, Mode::Read); });
+    }
+
+    void RejectDotDrivePathAfterNormalization(const fs::path& root)
+    {
+        const FileSystem files(root);
+        const fs::path path = L"./C:/file.bin";
+        Check(!path.has_root_path(), "The dot-prefixed path starts as relative");
+        Check(path.lexically_normal().has_root_path(), "Dot normalization produces a rooted path");
+        ExpectError<std::invalid_argument>([&] { (void)files.Open(path, Mode::Read); });
+    }
+
+    void RejectBackslashRootedPathAfterNormalization(const fs::path& root)
+    {
+        const FileSystem files(root);
+        const fs::path path = L"assets\\..\\C:\\file.bin";
+        Check(!path.has_root_path(), "The backslash path starts as relative");
+        Check(path.lexically_normal().has_root_path(), "Backslash normalization produces a rooted path");
+        ExpectError<std::invalid_argument>([&] { (void)files.Open(path, Mode::Read); });
+    }
+
+    void RejectDriveRelativePathAfterNormalization(const fs::path& root)
+    {
+        const FileSystem files(root);
+        const fs::path path = L"assets/../C:file.bin";
+        Check(!path.has_root_path(), "The drive-relative path starts as relative");
+        Check(path.lexically_normal().has_root_path(), "Normalization produces a drive-qualified path");
+        ExpectError<std::invalid_argument>([&] { (void)files.Open(path, Mode::Read); });
+    }
+
     void RejectParentTraversal(const fs::path& root)
     {
         const FileSystem files(root / "base");
@@ -505,6 +541,10 @@ namespace
         {"IndependentBaseDirectories", IndependentBaseDirectories},
         {"MissingBaseDirectoryFails", MissingBaseDirectoryFails},
         {"RejectRootedPathAtBase", RejectRootedPathAtBase},
+        {"RejectRootedPathAfterNormalization", RejectRootedPathAfterNormalization},
+        {"RejectDotDrivePathAfterNormalization", RejectDotDrivePathAfterNormalization},
+        {"RejectBackslashRootedPathAfterNormalization", RejectBackslashRootedPathAfterNormalization},
+        {"RejectDriveRelativePathAfterNormalization", RejectDriveRelativePathAfterNormalization},
         {"RejectParentTraversal", RejectParentTraversal},
         {"RejectNestedParentTraversal", RejectNestedParentTraversal},
         {"RejectBackslashParentTraversal", RejectBackslashParentTraversal},
