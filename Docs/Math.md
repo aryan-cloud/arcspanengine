@@ -1,0 +1,184 @@
+# Arcspan Engine math library
+
+## 1. Overview and design goals
+
+`Arcspan::Math` supplies scalar C++23 vector, matrix, and transform operations for engine code. The implementation uses the C++ standard library and can be compiled independently of Windows, DirectX, the graphics device, and the tests. The scalar algorithms establish the behavior that a future optimized backend should match. The PA2 migration retains its attribution notices.
+
+## 2. Architecture
+
+| Location | Responsibility |
+| --- | --- |
+| `Engine/Core/Math/Include/Arcspan/Math.h` | Public umbrella header |
+| `Engine/Core/Math/Include/Arcspan/Math/` | Individual type and utility headers |
+| `Engine/Core/Math/Source/` | Scalar implementations and private inversion and normalization helpers |
+| `Tests/Core/Math/` | Standalone runner and individually registered CTest cases |
+
+`Vec3` and `Vec4` store float components. `Mat3` handles three-dimensional linear operations, while `Mat4` also handles homogeneous transforms. `Rot`, `Scale`, and `Trans` initialize specialized `Mat4` values. `Vec3App` provides interpolation, `Trig` wraps scalar trig functions, and `Util` implements absolute comparisons. `Mat4Proxy` is an empty compatibility type.
+
+```mermaid
+classDiagram
+    Mat4 <|-- Rot
+    Mat4 <|-- Scale
+    Mat4 <|-- Trans
+    Mat4 ..> Vec4 : rows
+    Mat3 ..> Vec3 : rows
+    Vec3 ..> Vec3Proxy : length
+    Vec3App ..> Vec3 : interpolation
+```
+
+Link a consumer with `target_link_libraries(MyTarget PRIVATE Arcspan::Math)` and include `<Arcspan/Math.h>` or a specific header such as `<Arcspan/Math/Vec3.h>`. The CMake target supplies the include directory and C++23 requirement.
+
+## 3. Mathematical conventions
+
+Matrices are stored row-major. Vectors multiply on the left. For row vector $v$, output component $j$ of $vM$ is $\sum_i v_i M_{ij}$. Consequently, $v(AB)=(vA)B$. To scale, rotate, then translate, use `Scale(...) * Rot(...) * Trans(...)`.
+
+Translation sits in `m12`, `m13`, and `m14`, the first three entries of the last row. The fourth component of a homogeneous vector controls translation. A point uses $w=1$ and a direction uses $w=0$. For an affine matrix with linear block $L$ and translation row $t$, the output is $(vL+wt,w)$.
+
+Cross products and positive rotations follow the right-hand rule in the scalar math convention. Positive quarter-turns send $+X$ to $+Y$ around $+Z$, $+Y$ to $+Z$ around $+X$, and $+Z$ to $+X$ around $+Y$. Orientation maps the local $+Z$ axis to the supplied forward direction. These conventions specify the math API. Renderer choices such as view and projection handedness, clip depth, and shader upload conventions need their own definitions.
+
+Rotation inputs and `getAngle()` use radians. Convert degrees with `degrees * MATH_PI_180` and radians with `radians * MATH_180_PI`.
+
+## 4. Memory layout
+
+The x64 sizes and alignments below are checked at compile time in the math tests. The static utility classes have no instance data and no per-object mathematical state.
+
+| Type | sizeof | alignof | Stored values |
+| --- | ---: | ---: | --- |
+| `Vec3` | 16 | 16 | XYZ floats followed by four bytes of padding |
+| `Vec4` | 16 | 16 | XYZW floats |
+| `Mat3` | 64 | 16 | Sixteen float slots. The logical 3×3 uses the top-left block. |
+| `Mat4`, `Rot`, `Scale`, `Trans` | 64 | 16 | Sixteen row-major floats. Derived types add no fields. |
+| `Vec3Proxy` | 12 | 4 | Three floats |
+| `Vec4Proxy` | 16 | 4 | Four floats |
+| `Mat4Proxy`, `Vec3App`, `Trig`, `Util` | 1 | 1 | Empty types |
+
+```text
+Vec3  [ x | y | z | padding ]
+Vec4  [ x | y | z | w       ]
+
+Mat4             Mat3
+[ m0  m1  m2  m3 ]       [ m0  m1  m2  -- ]
+[ m4  m5  m6  m7 ]       [ m4  m5  m6  -- ]
+[ m8  m9 m10 m11 ]       [ m8  m9 m10  -- ]
+[m12 m13 m14 m15 ]       [ --  --  --  -- ]
+```
+
+The unused `Mat3` slots are float members rather than C++ padding. Three-dimensional operations use only the logical block. For example, constructing a `Mat3` from a `Mat4` copies all slots, whereas a computed inverse publishes only the logical block and initializes the other slots to zero. Use the public accessors and row APIs for the logical elements. The alignment is suitable for arrays of 16-byte-aligned values and future 128-bit operations. It supplies neither a usable fourth component for `Vec3` nor a 32-byte alignment guarantee.
+
+## 5. Vectors
+
+Addition, subtraction, and scalar multiplication are componentwise. The dot product is $a\cdot b=\sum_i a_i b_i$. Its symmetry is useful for testing, and $\|a\|=\sqrt{a\cdot a}$. The 3D cross product follows
+
+$$
+a\times b = (a_y b_z-a_z b_y,\ a_z b_x-a_x b_z,\ a_x b_y-a_y b_x).
+$$
+
+Its result is perpendicular to both inputs. The ordinary arithmetic and length APIs retain their float range. `Vec3::len()` returns a `Vec3Proxy` that converts to a float magnitude and compares squared lengths directly. `Vec4::len()` returns a float. The public `Vec4Proxy` is a separate compatibility type. Multiplication between two proxies multiplies magnitudes.
+
+Normalization divides by the length. `getNorm()` calculates one reciprocal square root in double and applies it to all components. `norm()` assigns that result in place and returns the vector by reference. A zero or non-finite input gives a zero vector. A finite nonzero input can be normalized even when its squared magnitude would underflow or overflow in float.
+
+`Vec3::getAngle()` evaluates
+
+$$
+\theta = \operatorname{atan2}(\sin\theta,\cos\theta),\quad
+\sin\theta=\frac{\|a\times b\|}{\|a\|\|b\|},\qquad
+\cos\theta=\frac{a\cdot b}{\|a\|\|b\|}.
+$$
+
+The cosine is clamped to $[-1,1]$. Double arithmetic protects the magnitude range, and using the cross product preserves small angles when the cosine rounds to 1. An undefined angle involving zero or non-finite input returns zero radians.
+
+`Vec3App::Lerp(out,a,b,t)` evaluates $(1-t)a+tb$. A slider with $t=0.25$ moves a quarter of the way from $a$ to $b$. Values outside $[0,1]$ extrapolate. `LerpArray` applies the same calculation to paired arrays.
+
+## 6. Matrices and inversion
+
+Matrix entries multiply as $(AB)_{ij}=\sum_k A_{ik}B_{kj}$. Transposition swaps row and column indices. `getT()` returns a value and `T()` transposes in place. The `Identity` constructor creates a matrix with ones on the logical diagonal. The determinant measures signed volume scaling, and a zero determinant in exact arithmetic implies that the matrix has no inverse. The float `det()` API is useful for inspection, and checked inversion makes its own stability decision.
+
+`tryInverse(Mat3&)` and `tryInverse(Mat4&)` return a Boolean and are `noexcept`. Inversion uses double-precision Gauss–Jordan elimination on a small stack-allocated augmented matrix. It divides each row by its largest absolute entry, then does the same for each column. If $B=R^{-1}AC^{-1}$ is the resulting matrix, it recovers $A^{-1}=C^{-1}B^{-1}R^{-1}$. At each column it swaps in the largest available pivot. A pivot at or below eight float machine epsilons after scaling is treated as numerically singular. This is a conservative pivot rule for float output, with no full condition-number estimate.
+
+For example, `Scale(0.01f, 0.01f, 0.01f)` has determinant near $10^{-6}$, yet its normalized pivots are 1 and its inverse scales by 100. An affine translation by $(2,-3,4)$ inverts to translation by $(-2,3,-4)$. Two nearly identical rows can leave an extremely small pivot after elimination even when each row originally had entries near 1. This is why a fixed absolute determinant threshold misclassifies otherwise usable transforms.
+
+Output is assigned only after a complete inverse fits in finite float components. Failure leaves the destination unchanged, including when it aliases the input. `getInv()` returns the inverse or throws `std::domain_error`. `inv()` replaces the receiver on success and throws the same exception on failure with the receiver unchanged.
+
+## 7. Transformations
+
+- `Trans(tx,ty,tz)` applies a translation. `Scale(sx,sy,sz)` applies per-axis scaling. A single negative scale reflects handedness.
+- `Rot(Rot1::Z, angle)` applies a principal-axis rotation. The six `Rot3` modes select application order. For example, `Rot3::ZXY` applies Z, X, then Y, with angle arguments still in X, Y, Z order.
+- `Rot(Axis::AxisAngle, axis, angle)` normalizes a finite nonzero axis and uses the row-vector form of Rodrigues' formula. `Axis::UnitAxisAngle` requires a length within eight float machine epsilons of one and re-normalizes to correct rounding. Invalid inputs give identity.
+- For orientation, normalize forward $f$, compute right $r=\operatorname{normalize}(up\times f)$, then correct up with $u=\operatorname{normalize}(f\times r)$. The local-to-world rows are $r,u,f$, so $r\times u=f$ and the determinant is approximately $+1$. World-to-local is its transpose. These matrices orient directions and contain zero translation. To place a game object or a camera pose in world space, follow the orientation with a translation. An inverse of that full pose also undoes its translation.
+- `Rot(const Mat4&)` copies every component, including matrices containing scale, shear, or translation. Use `isRotation()` when the caller requires a pure rotation. This checks an orthonormal upper 3×3 with determinant near $+1$, zero translation, and a valid homogeneous row and column.
+
+## 8. Floating-point and errors
+
+| Operation | Rule |
+| --- | --- |
+| Matrix and vector comparisons | Absolute `MATH_TOLERANCE` of `0.001f` by default. Pass an operation-appropriate tolerance explicitly when needed. |
+| Pure rotation | Applies the requested absolute tolerance to the determinant, orthonormality, and homogeneous terms. A negative or non-finite tolerance fails. |
+| Normalization | Uses zero and finiteness checks on a double squared magnitude. |
+| Angle | An undefined angle from zero or non-finite input returns zero, the same numeric value as parallel directions. |
+| Axis and Euler rotations | Zero/non-finite axis, invalid unit-axis length, invalid rotation mode, or non-finite angle gives identity. |
+| Orientation | Zero/non-finite forward or invalid mode gives identity. Zero/non-finite up, or a cross product with length at most 32 float machine epsilons after normalizing the inputs, selects the cardinal axis least aligned with forward. Ties prefer X, then Y, then Z. |
+| Inversion | A non-finite input, a zero row or column, a rejected pivot, or an out-of-range inverse fails. Checked failure preserves output. The wrappers throw. |
+
+Absolute error is meaningful against zeros and unit-length constraints. Relative error scales with the magnitudes being compared. The numerical tests use a combined bound $|a-b|\le\epsilon_{abs}+\epsilon_{rel}\max(|a|,|b|)$ for scalar checks where both terms matter. A single epsilon cannot answer whether a vector is zero, whether two nearby orientations are distinguishable, and whether an equilibrated inversion pivot can safely yield a float result. Basic arithmetic APIs retain normal floating-point propagation for non-finite values.
+
+## 9. Public API example
+
+Compile this with C++23 and link `Arcspan::Math`.
+
+```cpp
+#include <Arcspan/Math.h>
+
+int main()
+{
+    using namespace Arcspan::Math;
+
+    const Vec3 start(1.0f, 2.0f, 3.0f);
+    const Vec3 destination(5.0f, 2.0f, 3.0f);
+    Vec3 animated;
+    Vec3App::Lerp(animated, start, destination, 0.25f);
+
+    const Rot facing(Orient::LocalToWorld, Vec3(0.0f, 1.0f, 1.0f), Vec3(0.0f, 1.0f, 0.0f));
+    const Rot spin(Axis::AxisAngle, Vec3(0.0f, 1.0f, 0.0f), 45.0f * MATH_PI_180);
+    const Mat4 model = Scale(2.0f, 1.0f, 1.0f) * spin * facing * Trans(animated);
+    const Vec4 point(1.0f, 0.0f, 0.0f, 1.0f);
+    const Vec4 direction(1.0f, 0.0f, 0.0f, 0.0f);
+    const Vec4 worldPoint = point * model;
+    const Vec4 worldDirection = direction * model;
+
+    Mat4 inverse;
+    if (!model.tryInverse(inverse))
+        return 1;
+    if (!(worldPoint * inverse).isEqual(point) || !(worldDirection * inverse).isEqual(direction))
+        return 2;
+
+    const Mat4 flattened = Scale(1.0f, 0.0f, 1.0f);
+    Mat4 output(Identity);
+    if (flattened.tryInverse(output) || !output.isIdentity())
+        return 3;
+    return 0;
+}
+```
+
+## 10. Testing and validation
+
+From the repository root, with the Visual Studio C++ tools and Windows SDK installed:
+
+```powershell
+cmake -S . -B build/math -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON -DCMAKE_CXX_FLAGS="/W4 /EHsc"
+cmake --build build/math --config Debug
+ctest --test-dir build/math -C Debug -R '^Math[.]' --output-on-failure
+cmake --build build/math --config Release
+ctest --test-dir build/math -C Release --output-on-failure
+```
+
+Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` for the standalone test executable. The test runner accepts one case name, and CMake registers each `MATH_TEST` declaration as a `Math.*` entry. The suite contains 260 math cases (250 PA2 cases and 10 numerical cases) within 376 engine cases. The numerical cases check matrix round trips in both multiplication orders, constructor/setter parity, rotation determinant and orthogonality, failure contracts, finite results, and the compiled layouts. Two cases each run 10,000 samples using fixed Mersenne Twister seeds and a fixed integer-to-float mapping. Each matrix sample creates a well-conditioned 4×4 and 3×3. Each orientation sample uses non-perpendicular forward and up vectors.
+
+The Windows x64 MSVC Debug and Release builds each passed all 376 cases. The separately instrumented MSVC AddressSanitizer build passed all 260 math cases. The `/W4` builds report C4324 for the intentional tail padding in `Vec3`.
+
+## 11. Future SIMD optimization
+
+Use the scalar implementation as the correctness reference. An SSE backend can use 16-byte-aligned data where the accessed bytes are actual components. Construct the fourth lane explicitly when loading `Vec3`. AVX code needs unaligned loads or a separate layout that supplies 32-byte alignment. Compare scalar and vectorized matrix multiplication in both single-operation and batched workloads. Explore batching independent transforms before introducing new layouts. Benchmark representative sizes, keep input generation outside the timed region, and check scalar/SIMD accuracy on the same inputs, including degenerate and non-finite cases. Fused multiply-add and changed reduction order may produce small rounding differences. Measure throughput, latency, and error before choosing a backend.
+
+## 12. Future extensions
+
+Potential additions include `Vec2`, quaternions and SLERP, a position/rotation/scale transform type, perspective and orthographic projection, LookAt view matrices, bounding volumes, and frustum calculations. Their API and renderer conventions belong in separate changes.

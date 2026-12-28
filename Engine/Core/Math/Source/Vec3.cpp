@@ -3,7 +3,9 @@
 //-----------------------------------------------------------------------------
 
 #include "Arcspan/Math.h"
+#include "VectorLength.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -177,38 +179,21 @@ namespace Arcspan::Math
 		return *this;
 	}
 
-	Vec3& Vec3::norm(void)
+	Vec3& Vec3::norm(void) noexcept
 	{
-		// TODO: insert return statement here
-		float mag = Trig::sqrt(_vx * _vx + _vy * _vy + _vz * _vz);
-
-		if (mag > MATH_TOLERANCE)
-		{
-			_vx /= mag;
-			_vy /= mag;
-			_vz /= mag;
-		}
-		else
-		{
-			_vx = _vy = _vz = 0.0f;
-		}
-
+		*this = getNorm();
 		return *this;
 	}
 
-	Vec3 Vec3::getNorm(void) const
+	Vec3 Vec3::getNorm(void) const noexcept
 	{
-		float mag = Trig::sqrt(_vx * _vx + _vy * _vy + _vz * _vz);
-
-		if (mag > MATH_TOLERANCE)
-		{
-			return Vec3(_vx / mag, _vy / mag, _vz / mag);
-		}
-		else
-		{
-			return Vec3(0.0f, 0.0f, 0.0f);
-		}
+		const double inverseLength = Detail::InverseLength(_vx, _vy, _vz);
+		if (inverseLength == 0.0)
+			return Vec3();
+		return Vec3(static_cast<float>(_vx * inverseLength), static_cast<float>(_vy * inverseLength), static_cast<float>(_vz * inverseLength));
 	}
+
+
 
 	float Vec3::dot(const Vec3& vIn) const
 	{
@@ -232,24 +217,21 @@ namespace Arcspan::Math
 	}
 
 
-	float Vec3::getAngle(const Vec3& vIn) const
+	float Vec3::getAngle(const Vec3& other) const noexcept
 	{
-		float dotProd = this->_vx * vIn._vx + this->_vy * vIn._vy + this->_vz * vIn._vz;
-		float lenA = std::sqrt(this->_vx * this->_vx + this->_vy * this->_vy + this->_vz * this->_vz);
-		float lenB = std::sqrt(vIn._vx * vIn._vx + vIn._vy * vIn._vy + vIn._vz * vIn._vz);
+		const double ax = _vx, ay = _vy, az = _vz;
+		const double bx = other._vx, by = other._vy, bz = other._vz;
+		const double inverseLengths = Detail::InverseLength(ax, ay, az)
+			* Detail::InverseLength(bx, by, bz);
+		if (inverseLengths == 0.0)
+			return 0.0f;
 
-		float cosTheta = dotProd / (lenA * lenB);
-
-		// Clamp for safety due to float precision
-		if (cosTheta > 1.0f) {
-			cosTheta = 1.0f;
-		}
-
-		if (cosTheta < -1.0f) {
-			cosTheta = -1.0f;
-		}
-
-		return std::acos(cosTheta);
+		const double cosine = std::clamp((ax * bx + ay * by + az * bz) * inverseLengths, -1.0, 1.0);
+		const double cx = ay * bz - az * by;
+		const double cy = az * bx - ax * bz;
+		const double cz = ax * by - ay * bx;
+		const double sine = std::sqrt(cx * cx + cy * cy + cz * cz) * inverseLengths;
+		return static_cast<float>(std::atan2(sine, cosine));
 	}
 
 	void Vec3::set(const float inX, const float inY, const float inZ)

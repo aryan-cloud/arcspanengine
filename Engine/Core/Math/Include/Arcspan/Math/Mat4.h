@@ -20,10 +20,21 @@ namespace Arcspan::Math
 	{
 	public:
 
-		// Future
-		#include "Mat4Hint.h"
+#ifdef MATH_USE_HINTS
 
-	public:
+		enum class Hint : std::uint32_t
+		{
+			Generalize = 0x0,        // generalize 4x4 inverse  (no flags)
+			Rot = 0x1,               // matrix inverse is M.T()
+			Trans = 0x2,             // matrix inverse is M(-trans)
+			RotTrans = 0x3,          // rot and trans  A_inv is A.T()
+			Scale = 0x4,             // matrix invers is M(1/scale)
+			RotScale = 0x5,          // Rot and Scale no translate
+			TransScale = 0x6,        // Trans and Scale no Translate
+			Affine = 0x7             // generalize Affine
+
+		};
+#endif
 
 
 		// Big 4
@@ -127,12 +138,16 @@ namespace Arcspan::Math
 		Mat4 getT(void)const;
 
 		// Inverse
+		// On failure, out is unchanged. Input and output may alias.
+		[[nodiscard]] bool tryInverse(Mat4& out) const noexcept;
+		// Throws std::domain_error if inversion fails.
 		Mat4 getInv(void) const;
 		Mat4 &inv(void);
 
 		// Comparison
 		bool isEqual(const Mat4 &A, const float epsilon = MATH_TOLERANCE) const;
 		bool isIdentity(const float epsilon = MATH_TOLERANCE) const;
+		// Checks for a pure proper rotation, including the homogeneous row and column.
 		bool isRotation(const float epsilon = MATH_TOLERANCE) const;
 
 		// Add operators

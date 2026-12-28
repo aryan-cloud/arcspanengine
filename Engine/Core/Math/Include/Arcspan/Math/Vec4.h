@@ -91,8 +91,9 @@ namespace Arcspan::Math
 		Vec4 &operator *= (const Mat4 &m);
 
 		// Vec4 functions
-		Vec4 &norm(void);
-		Vec4 getNorm(void) const;
+		// Zero or non-finite input produces a zero vector.
+		Vec4 &norm(void) noexcept;
+		Vec4 getNorm(void) const noexcept;
 		float dot(const Vec4 &vIn) const;
 		float len() const;
 

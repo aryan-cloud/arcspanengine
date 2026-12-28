@@ -97,6 +97,9 @@ namespace Arcspan::Math
 		Mat3 getT(void)const;
 
 		// Inverse
+		// On failure, out is unchanged. Input and output may alias.
+		[[nodiscard]] bool tryInverse(Mat3& out) const noexcept;
+		// Throws std::domain_error if inversion fails.
 		Mat3 getInv(void) const;
 		Mat3 &inv(void);
 

@@ -3,7 +3,11 @@
 //-----------------------------------------------------------------------------
 
 #include "Arcspan/Math.h"
+#include "InvertMatrix.h"
 
+#include <stdexcept>
+
+#include <cmath>
 #include <cstdio>
 
 namespace Arcspan::Math
@@ -375,71 +379,45 @@ namespace Arcspan::Math
 
 		return result;
 	}
+	bool Mat4::tryInverse(Mat4& out) const noexcept
+	{
+		const float input[4][4] = {
+			{_m0, _m1, _m2, _m3},
+			{_m4, _m5, _m6, _m7},
+			{_m8, _m9, _m10, _m11},
+			{_m12, _m13, _m14, _m15}
+		};
+		float inverse[4][4];
+		if (!Detail::InvertMatrix(input, inverse))
+			return false;
+
+		Mat4 result;
+		result._m0 = inverse[0][0];
+		result._m1 = inverse[0][1];
+		result._m2 = inverse[0][2];
+		result._m3 = inverse[0][3];
+		result._m4 = inverse[1][0];
+		result._m5 = inverse[1][1];
+		result._m6 = inverse[1][2];
+		result._m7 = inverse[1][3];
+		result._m8 = inverse[2][0];
+		result._m9 = inverse[2][1];
+		result._m10 = inverse[2][2];
+		result._m11 = inverse[2][3];
+		result._m12 = inverse[3][0];
+		result._m13 = inverse[3][1];
+		result._m14 = inverse[3][2];
+		result._m15 = inverse[3][3];
+		out = result;
+		return true;
+	}
+
 	Mat4 Mat4::getInv(void) const
 	{
-		const float m[] = {
-			_m0, _m1, _m2, _m3,
-			_m4, _m5, _m6, _m7,
-			_m8, _m9, _m10, _m11,
-			_m12, _m13, _m14, _m15
-		};
-
-		float A2323 = m[10] * m[15] - m[11] * m[14];
-		float A1323 = m[9] * m[15] - m[11] * m[13];
-		float A1223 = m[9] * m[14] - m[10] * m[13];
-		float A0323 = m[8] * m[15] - m[11] * m[12];
-		float A0223 = m[8] * m[14] - m[10] * m[12];
-		float A0123 = m[8] * m[13] - m[9] * m[12];
-
-		float A2313 = m[6] * m[15] - m[7] * m[14];
-		float A1313 = m[5] * m[15] - m[7] * m[13];
-		float A1213 = m[5] * m[14] - m[6] * m[13];
-		float A2312 = m[6] * m[11] - m[7] * m[10];
-		float A1312 = m[5] * m[11] - m[7] * m[9];
-		float A1212 = m[5] * m[10] - m[6] * m[9];
-		float A0313 = m[4] * m[15] - m[7] * m[12];
-		float A0213 = m[4] * m[14] - m[6] * m[12];
-		float A0312 = m[4] * m[11] - m[7] * m[8];
-		float A0212 = m[4] * m[10] - m[6] * m[8];
-		float A0113 = m[4] * m[13] - m[5] * m[12];
-		float A0112 = m[4] * m[9] - m[5] * m[8];
-
-		float det = m[0] * (m[5] * A2323 - m[6] * A1323 + m[7] * A1223)
-			- m[1] * (m[4] * A2323 - m[6] * A0323 + m[7] * A0223)
-			+ m[2] * (m[4] * A1323 - m[5] * A0323 + m[7] * A0123)
-			- m[3] * (m[4] * A1223 - m[5] * A0223 + m[6] * A0123);
-
-		if (Util::isZero(det, MATH_TOLERANCE))
-		{
-
-			return Mat4(Identity);
-		}
-
-		float invDet = 1.0f / det;
-
-		Mat4 inv;
-
-		inv._m0 = (m[5] * A2323 - m[6] * A1323 + m[7] * A1223) * invDet;
-		inv._m1 = -(m[1] * A2323 - m[2] * A1323 + m[3] * A1223) * invDet;
-		inv._m2 = (m[1] * A2313 - m[2] * A1313 + m[3] * A1213) * invDet;
-		inv._m3 = -(m[1] * A2312 - m[2] * A1312 + m[3] * A1212) * invDet;
-
-		inv._m4 = -(m[4] * A2323 - m[6] * A0323 + m[7] * A0223) * invDet;
-		inv._m5 = (m[0] * A2323 - m[2] * A0323 + m[3] * A0223) * invDet;
-		inv._m6 = -(m[0] * A2313 - m[2] * A0313 + m[3] * A0213) * invDet;
-		inv._m7 = (m[0] * A2312 - m[2] * A0312 + m[3] * A0212) * invDet;
-
-		inv._m8 = (m[4] * A1323 - m[5] * A0323 + m[7] * A0123) * invDet;
-		inv._m9 = -(m[0] * A1323 - m[1] * A0323 + m[3] * A0123) * invDet;
-		inv._m10 = (m[0] * A1313 - m[1] * A0313 + m[3] * A0113) * invDet;
-		inv._m11 = -(m[0] * A1312 - m[1] * A0312 + m[3] * A0112) * invDet;
-
-		inv._m12 = -(m[4] * A1223 - m[5] * A0223 + m[6] * A0123) * invDet;
-		inv._m13 = (m[0] * A1223 - m[1] * A0223 + m[2] * A0123) * invDet;
-		inv._m14 = -(m[0] * A1213 - m[1] * A0213 + m[2] * A0113) * invDet;
-		inv._m15 = (m[0] * A1212 - m[1] * A0212 + m[2] * A0112) * invDet;
-
-		return inv;
+		Mat4 result;
+		if (!tryInverse(result))
+			throw std::domain_error("Mat4 cannot be inverted");
+		return result;
 	}
 	Mat4& Mat4::inv(void)
 	{
@@ -491,20 +469,14 @@ namespace Arcspan::Math
 
 	bool Mat4::isRotation(const float epsilon) const
 	{
-
-		Mat3 rot(
-			Vec3(_m0, _m1, _m2),
-			Vec3(_m4, _m5, _m6),
-			Vec3(_m8, _m9, _m10)
-		);
-
-
-		if (!Util::isEqual(rot.det(), 1.0f, epsilon))
+		if (!std::isfinite(epsilon) || epsilon < 0.0f ||
+			!Util::isZero(_m3, epsilon) || !Util::isZero(_m7, epsilon) || !Util::isZero(_m11, epsilon) ||
+			!Util::isZero(_m12, epsilon) || !Util::isZero(_m13, epsilon) || !Util::isZero(_m14, epsilon) ||
+			!Util::isOne(_m15, epsilon))
 			return false;
 
-
-		Mat3 shouldBeIdentity = rot * rot.getT();
-		return shouldBeIdentity.isIdentity(epsilon);
+		const Mat3 basis(*this);
+		return Util::isOne(basis.det(), epsilon) && (basis * basis.getT()).isIdentity(epsilon);
 	}
 
 	Mat4 Mat4::operator+(void) const

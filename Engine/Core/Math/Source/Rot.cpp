@@ -2,519 +2,159 @@
 // Copyright 2025, Ed Keenan, all rights reserved.
 //-----------------------------------------------------------------------------
 
-#include "Arcspan/Math.h"
+#include "Arcspan/Math/Rot.h"
+#include "VectorLength.h"
+
+#include <cmath>
+#include <limits>
 
 namespace Arcspan::Math
 {
-
-
-
-
-	Rot::Rot()
-	{
-		this->_m0 = 1.0f; this->_m1 = 0.0f; this->_m2 = 0.0f; this->_m3 = 0.0f;
-		this->_m4 = 0.0f; this->_m5 = 1.0f; this->_m6 = 0.0f; this->_m7 = 0.0f;
-		this->_m8 = 0.0f; this->_m9 = 0.0f; this->_m10 = 1.0f; this->_m11 = 0.0f;
-		this->_m12 = 0.0f; this->_m13 = 0.0f; this->_m14 = 0.0f; this->_m15 = 1.0f;
-	}
-
-	Rot::Rot(const enum Identity_enum) {
-		this->set(Identity);
-	}
-	Rot::Rot(const Mat4& m) : Mat4()
-	{
-	}
-	Rot::Rot(const Rot1 type, const float angle)
-	{
-		float c = Trig::cos(angle);
-		float s = Trig::sin(angle);
-
-		this->set(Identity); // Start from identity
-
-		switch (type)
-		{
-		case Rot1::X:
-			this->_m5 = c;   this->_m6 = s;
-			this->_m9 = -s;   this->_m10 = c;
-			break;
-
-		case Rot1::Y:
-			this->_m0 = c;   this->_m2 = -s;
-			this->_m8 = s;  this->_m10 = c;
-			break;
-
-		case Rot1::Z:
-			this->_m0 = c;   this->_m1 = s;
-			this->_m4 = -s;   this->_m5 = c;
-			break;
-
-		default:
-			break;
-		}
-	}
-	Rot::Rot(const Rot3 mode, const float angle_0, const float angle_1, const float angle_2)
-	{
-		Mat4 temp;
-
-		switch (mode)
-		{
-		case Rot3::XYZ:
-
-
-			temp = Rot(Rot1::X, angle_0) * Rot(Rot1::Y, angle_1) * Rot(Rot1::Z, angle_2);
-			this->_m0 = temp._m0; this->_m1 = temp._m1; this->_m2 = temp._m2; this->_m3 = temp._m3;
-			this->_m4 = temp._m4; this->_m5 = temp._m5; this->_m6 = temp._m6; this->_m7 = temp._m7;
-			this->_m8 = temp._m8; this->_m9 = temp._m9; this->_m10 = temp._m10; this->_m11 = temp._m11;
-			this->_m12 = temp._m12; this->_m13 = temp._m13; this->_m14 = temp._m14; this->_m15 = temp._m15;
-			break;
-
-		case Rot3::XZY:
-			temp = Rot(Rot1::X, angle_0) * Rot(Rot1::Z, angle_2) * Rot(Rot1::Y, angle_1);
-			this->_m0 = temp._m0; this->_m1 = temp._m1; this->_m2 = temp._m2; this->_m3 = temp._m3;
-			this->_m4 = temp._m4; this->_m5 = temp._m5; this->_m6 = temp._m6; this->_m7 = temp._m7;
-			this->_m8 = temp._m8; this->_m9 = temp._m9; this->_m10 = temp._m10; this->_m11 = temp._m11;
-			this->_m12 = temp._m12; this->_m13 = temp._m13; this->_m14 = temp._m14; this->_m15 = temp._m15;
-			break;
-
-		case Rot3::YXZ:
-			temp = Rot(Rot1::Y, angle_1) * Rot(Rot1::X, angle_0) * Rot(Rot1::Z, angle_2);
-			this->_m0 = temp._m0; this->_m1 = temp._m1; this->_m2 = temp._m2; this->_m3 = temp._m3;
-			this->_m4 = temp._m4; this->_m5 = temp._m5; this->_m6 = temp._m6; this->_m7 = temp._m7;
-			this->_m8 = temp._m8; this->_m9 = temp._m9; this->_m10 = temp._m10; this->_m11 = temp._m11;
-			this->_m12 = temp._m12; this->_m13 = temp._m13; this->_m14 = temp._m14; this->_m15 = temp._m15;
-			break;
-
-		case Rot3::YZX:
-			temp = Rot(Rot1::Y, angle_1) * Rot(Rot1::Z, angle_2) * Rot(Rot1::X, angle_0);
-			this->_m0 = temp._m0; this->_m1 = temp._m1; this->_m2 = temp._m2; this->_m3 = temp._m3;
-			this->_m4 = temp._m4; this->_m5 = temp._m5; this->_m6 = temp._m6; this->_m7 = temp._m7;
-			this->_m8 = temp._m8; this->_m9 = temp._m9; this->_m10 = temp._m10; this->_m11 = temp._m11;
-			this->_m12 = temp._m12; this->_m13 = temp._m13; this->_m14 = temp._m14; this->_m15 = temp._m15;
-			break;
-
-		case Rot3::ZXY:
-			temp = Rot(Rot1::Z, angle_2) * Rot(Rot1::X, angle_0) * Rot(Rot1::Y, angle_1);
-			this->_m0 = temp._m0; this->_m1 = temp._m1; this->_m2 = temp._m2; this->_m3 = temp._m3;
-			this->_m4 = temp._m4; this->_m5 = temp._m5; this->_m6 = temp._m6; this->_m7 = temp._m7;
-			this->_m8 = temp._m8; this->_m9 = temp._m9; this->_m10 = temp._m10; this->_m11 = temp._m11;
-			this->_m12 = temp._m12; this->_m13 = temp._m13; this->_m14 = temp._m14; this->_m15 = temp._m15;
-			break;
-
-		case Rot3::ZYX:
-			temp = Rot(Rot1::Z, angle_2) * Rot(Rot1::Y, angle_1) * Rot(Rot1::X, angle_0);
-			this->_m0 = temp._m0; this->_m1 = temp._m1; this->_m2 = temp._m2; this->_m3 = temp._m3;
-			this->_m4 = temp._m4; this->_m5 = temp._m5; this->_m6 = temp._m6; this->_m7 = temp._m7;
-			this->_m8 = temp._m8; this->_m9 = temp._m9; this->_m10 = temp._m10; this->_m11 = temp._m11;
-			this->_m12 = temp._m12; this->_m13 = temp._m13; this->_m14 = temp._m14; this->_m15 = temp._m15;
-			break;
-
-		default:
-			this->set(Identity);
-			break;
-		}
-
-	}
-
-	Rot::Rot(const Axis mode, const Vec3& vAxis, const float angle_radians)
-	{
-		if (mode == Axis::AxisAngle) {
-			Vec3 a = vAxis.getNorm();
-
-			const float x = a[x_enum::x];
-			const float y = a[y_enum::y];
-			const float z = a[z_enum::z];
-
-			float c = Trig::cos(angle_radians);
-			float s = Trig::sin(angle_radians);
-			float t = 1.0f - c;
-
-			this->_m0 = c + x * x * t;
-			this->_m1 = y * x * t + z * s;
-			this->_m2 = z * x * t - y * s;
-			this->_m3 = 0.0f;
-
-			this->_m4 = x * y * t - z * s;
-			this->_m5 = t * y * y + c;
-			this->_m6 = z * y * t + x * s;
-			this->_m7 = 0.0f;
-
-			this->_m8 = x * z * t + y * s;
-			this->_m9 = y * z * t - x * s;
-			this->_m10 = t * z * z + c;
-			this->_m11 = 0.0f;
-
-			this->_m12 = 0.0f;
-			this->_m13 = 0.0f;
-			this->_m14 = 0.0f;
-			this->_m15 = 1.0f;
-		}
-
-		if (mode == Axis::UnitAxisAngle) {
-
-			const float x = vAxis.x();
-			const float y = vAxis.y();
-			const float z = vAxis.z();
-
-
-			const float c = Trig::cos(angle_radians);
-			const float s = Trig::sin(angle_radians);
-			const float t = 1.0f - c;
-
-
-			this->_m0 = c + x * x * t;
-			this->_m1 = y * x * t + z * s;
-			this->_m2 = z * x * t - y * s;
-			this->_m3 = 0.0f;
-
-			this->_m4 = x * y * t - z * s;
-			this->_m5 = c + y * y * t;
-			this->_m6 = z * y * t + x * s;
-			this->_m7 = 0.0f;
-
-			this->_m8 = x * z * t + y * s;
-			this->_m9 = y * z * t - x * s;
-			this->_m10 = c + z * z * t;
-			this->_m11 = 0.0f;
-
-			this->_m12 = 0.0f;
-			this->_m13 = 0.0f;
-			this->_m14 = 0.0f;
-			this->_m15 = 1.0f;
-		}
-	}
-
-	Rot::Rot(const Orient mode, const Vec3& dof, const Vec3& up)
-	{
-		if (mode == Orient::WorldToLocal)
-		{
-
-			Vec3 f = dof.getNorm();
-			Vec3 r = up.getNorm();
-			Vec3 u = f.cross(r);
-			u.norm();
-
-
-			this->_m0 = -u.x();
-			this->_m1 = r.x();
-			this->_m2 = f.x();
-			this->_m3 = 0.0f;
-
-			this->_m4 = -u.y();
-			this->_m5 = r.y();
-			this->_m6 = f.y();
-			this->_m7 = 0.0f;
-
-			this->_m8 = -u.z();
-			this->_m9 = r.z();
-			this->_m10 = f.z();
-			this->_m11 = 0.0f;
-
-			this->_m12 = 0.0f;
-			this->_m13 = 0.0f;
-			this->_m14 = 0.0f;
-			this->_m15 = 1.0f;
-
-
-		}
-
-
-		if (mode == Orient::LocalToWorld)
-		{
-
-			Vec3 s = dof.getNorm();
-			Vec3 t = up.getNorm();
-			Vec3 w = s.cross(t);
-			w.norm();
-
-
-			this->_m0 = -w.x();
-			this->_m1 = -w.y();
-			this->_m2 = -w.z();
-			this->_m3 = 0.0f;
-
-			this->_m4 = t.x();
-			this->_m5 = t.y();
-			this->_m6 = t.z();
-			this->_m7 = 0.0f;
-
-			this->_m8 = s.x();
-			this->_m9 = s.y();
-			this->_m10 = s.z();
-			this->_m11 = 0.0f;
-
-			this->_m12 = 0.0f;
-			this->_m13 = 0.0f;
-			this->_m14 = 0.0f;
-			this->_m15 = 1.0f;
-
-
-		}
-	}
-
-	void Rot::set(const Identity_enum)
-	{
-		this->_m0 = 1.0f;	this->_m1 = 0.0f;	this->_m2 = 0.0f;	this->_m3 = 0.0f;
-		this->_m4 = 0.0f;	this->_m5 = 1.0f;	this->_m6 = 0.0f;	this->_m7 = 0.0f;
-		this->_m8 = 0.0f;	this->_m9 = 0.0f;	this->_m10 = 1.0f;	this->_m11 = 0.0f;
-		this->_m12 = 0.0f;	this->_m13 = 0.0f;	this->_m14 = 0.0f;	this->_m15 = 1.0f;
-	}
-
-	void Rot::set(const Rot& r)
-	{
-		this->_m0 = r._m0;
-		this->_m1 = r._m1;
-		this->_m2 = r._m2;
-		this->_m3 = r._m3;
-		this->_m4 = r._m4;
-		this->_m5 = r._m5;
-		this->_m6 = r._m6;
-		this->_m7 = r._m7;
-		this->_m8 = r._m8;
-		this->_m9 = r._m9;
-		this->_m10 = r._m10;
-		this->_m11 = r._m11;
-		this->_m12 = r._m12;
-		this->_m13 = r._m13;
-		this->_m14 = r._m14;
-		this->_m15 = r._m15;
-	}
-
-
-	void Rot::set(const Rot1 type, const float angle)
-	{
-		this->set(Identity);
-
-		float c = Trig::cos(angle);
-		float s = Trig::sin(angle);
-
-		switch (type)
-		{
-		case Rot1::X:
-
-			this->_m5 = c;	this->_m6 = s;
-			this->_m9 = -s;	this->_m10 = c;
-			break;
-
-		case Rot1::Y:
-			this->_m0 = c;	this->_m2 = -s;
-			this->_m8 = s;	this->_m10 = c;
-			break;
-
-		case Rot1::Z:
-			this->_m0 = c;	this->_m1 = s;
-			this->_m4 = -s;	this->_m5 = c;
-			break;
-
-		default:
-			break;
-		}
-	}
-
-	void Rot::set(const Rot3 mode, const float angle_0, const float angle_1, const float angle_2)
-	{
-		Mat4 temp;
-
-		switch (mode)
-		{
-		case Rot3::XYZ:
-
-
-			temp = Rot(Rot1::X, angle_0) * Rot(Rot1::Y, angle_1) * Rot(Rot1::Z, angle_2);
-			this->_m0 = temp._m0; this->_m1 = temp._m1; this->_m2 = temp._m2; this->_m3 = temp._m3;
-			this->_m4 = temp._m4; this->_m5 = temp._m5; this->_m6 = temp._m6; this->_m7 = temp._m7;
-			this->_m8 = temp._m8; this->_m9 = temp._m9; this->_m10 = temp._m10; this->_m11 = temp._m11;
-			this->_m12 = temp._m12; this->_m13 = temp._m13; this->_m14 = temp._m14; this->_m15 = temp._m15;
-			break;
-
-		case Rot3::XZY:
-			temp = Rot(Rot1::X, angle_0) * Rot(Rot1::Z, angle_2) * Rot(Rot1::Y, angle_1);
-			this->_m0 = temp._m0; this->_m1 = temp._m1; this->_m2 = temp._m2; this->_m3 = temp._m3;
-			this->_m4 = temp._m4; this->_m5 = temp._m5; this->_m6 = temp._m6; this->_m7 = temp._m7;
-			this->_m8 = temp._m8; this->_m9 = temp._m9; this->_m10 = temp._m10; this->_m11 = temp._m11;
-			this->_m12 = temp._m12; this->_m13 = temp._m13; this->_m14 = temp._m14; this->_m15 = temp._m15;
-			break;
-
-		case Rot3::YXZ:
-			temp = Rot(Rot1::Y, angle_1) * Rot(Rot1::X, angle_0) * Rot(Rot1::Z, angle_2);
-			this->_m0 = temp._m0; this->_m1 = temp._m1; this->_m2 = temp._m2; this->_m3 = temp._m3;
-			this->_m4 = temp._m4; this->_m5 = temp._m5; this->_m6 = temp._m6; this->_m7 = temp._m7;
-			this->_m8 = temp._m8; this->_m9 = temp._m9; this->_m10 = temp._m10; this->_m11 = temp._m11;
-			this->_m12 = temp._m12; this->_m13 = temp._m13; this->_m14 = temp._m14; this->_m15 = temp._m15;
-			break;
-
-		case Rot3::YZX:
-			temp = Rot(Rot1::Y, angle_1) * Rot(Rot1::Z, angle_2) * Rot(Rot1::X, angle_0);
-			this->_m0 = temp._m0; this->_m1 = temp._m1; this->_m2 = temp._m2; this->_m3 = temp._m3;
-			this->_m4 = temp._m4; this->_m5 = temp._m5; this->_m6 = temp._m6; this->_m7 = temp._m7;
-			this->_m8 = temp._m8; this->_m9 = temp._m9; this->_m10 = temp._m10; this->_m11 = temp._m11;
-			this->_m12 = temp._m12; this->_m13 = temp._m13; this->_m14 = temp._m14; this->_m15 = temp._m15;
-			break;
-
-		case Rot3::ZXY:
-			temp = Rot(Rot1::Z, angle_2) * Rot(Rot1::X, angle_0) * Rot(Rot1::Y, angle_1);
-			this->_m0 = temp._m0; this->_m1 = temp._m1; this->_m2 = temp._m2; this->_m3 = temp._m3;
-			this->_m4 = temp._m4; this->_m5 = temp._m5; this->_m6 = temp._m6; this->_m7 = temp._m7;
-			this->_m8 = temp._m8; this->_m9 = temp._m9; this->_m10 = temp._m10; this->_m11 = temp._m11;
-			this->_m12 = temp._m12; this->_m13 = temp._m13; this->_m14 = temp._m14; this->_m15 = temp._m15;
-			break;
-
-		case Rot3::ZYX:
-			temp = Rot(Rot1::Z, angle_2) * Rot(Rot1::Y, angle_1) * Rot(Rot1::X, angle_0);
-			this->_m0 = temp._m0; this->_m1 = temp._m1; this->_m2 = temp._m2; this->_m3 = temp._m3;
-			this->_m4 = temp._m4; this->_m5 = temp._m5; this->_m6 = temp._m6; this->_m7 = temp._m7;
-			this->_m8 = temp._m8; this->_m9 = temp._m9; this->_m10 = temp._m10; this->_m11 = temp._m11;
-			this->_m12 = temp._m12; this->_m13 = temp._m13; this->_m14 = temp._m14; this->_m15 = temp._m15;
-			break;
-
-		default:
-			this->set(Identity);
-			break;
-		}
-
-
-
-
-	}
-
-
-	void Rot::set(const Axis mode, const Vec3& vAxis, const float angle_radians)
-	{
-		if (mode == Axis::AxisAngle) {
-			Vec3 a = vAxis.getNorm();
-
-			const float x = a.x();
-			const float y = a.y();
-			const float z = a.z();
-
-			float c = Trig::cos(angle_radians);
-			float s = Trig::sin(angle_radians);
-			float t = 1.0f - c;
-
-			this->_m0 = c + x * x  * t ;
-			this->_m1 = y * x * t + z * s;
-			this->_m2 = z * x * t - y * s;
-			this->_m3 = 0.0f;
-
-			this->_m4 = x * y * t - z * s;
-			this->_m5 = t * y * y + c;
-			this->_m6 = z * y * t + x * s;
-			this->_m7 = 0.0f;
-
-			this->_m8 = x * z * t + y * s;
-			this->_m9 = y * z * t - x * s;
-			this->_m10 = t * z * z + c;
-			this->_m11 = 0.0f;
-
-			this->_m12 = 0.0f;
-			this->_m13 = 0.0f;
-			this->_m14 = 0.0f;
-			this->_m15 = 1.0f;
-		}
-
-		if (mode == Axis::UnitAxisAngle) {
-
-			const float x = vAxis.x();
-			const float y = vAxis.y();
-			const float z = vAxis.z();
-
-
-			const float c = Trig::cos(angle_radians);
-			const float s = Trig::sin(angle_radians);
-			const float t = 1.0f - c;
-
-
-			this->_m0 = c + x * x * t;
-			this->_m1 = y * x * t + z * s;
-			this->_m2 = z * x * t - y * s;
-			this->_m3 = 0.0f;
-
-			this->_m4 = x * y * t - z * s;
-			this->_m5 = c + y * y * t;
-			this->_m6 = z * y * t + x * s;
-			this->_m7 = 0.0f;
-
-			this->_m8 = x * z * t + y * s;
-			this->_m9 = y * z * t - x * s;
-			this->_m10 = c + z * z * t;
-			this->_m11 = 0.0f;
-
-			this->_m12 = 0.0f;
-			this->_m13 = 0.0f;
-			this->_m14 = 0.0f;
-			this->_m15 = 1.0f;
-		}
-
-
-	}
-
-	void Rot::set(const Orient mode, const Vec3& dof, const Vec3& up)
-	{
-		if (mode == Orient::WorldToLocal)
-		{
-
-			Vec3 f = dof.getNorm();
-			Vec3 r = up.getNorm();
-			Vec3 u = f.cross(r);
-			u.norm();
-
-
-			this->_m0 = -u.x();
-			this->_m1 = r.x();
-			this->_m2 = f.x();
-			this->_m3 = 0.0f;
-
-			this->_m4 = -u.y();
-			this->_m5 = r.y();
-			this->_m6 = f.y();
-			this->_m7 = 0.0f;
-
-			this->_m8 = -u.z();
-			this->_m9 = r.z();
-			this->_m10 = f.z();
-			this->_m11 = 0.0f;
-
-			this->_m12 = 0.0f;
-			this->_m13 = 0.0f;
-			this->_m14 = 0.0f;
-			this->_m15 = 1.0f;
-
-
-		}
-
-
-		if (mode == Orient::LocalToWorld)
-		{
-
-			Vec3 s = dof.getNorm();
-			Vec3 t = up.getNorm();
-			Vec3 w = s.cross(t);
-			w.norm();
-
-
-			this->_m0 = -w.x();
-			this->_m1 = -w.y();
-			this->_m2 = -w.z();
-			this->_m3 = 0.0f;
-
-			this->_m4 = t.x();
-			this->_m5 = t.y();
-			this->_m6 = t.z();
-			this->_m7 = 0.0f;
-
-			this->_m8 = s.x();
-			this->_m9 = s.y();
-			this->_m10 = s.z();
-			this->_m11 = 0.0f;
-
-			this->_m12 = 0.0f;
-			this->_m13 = 0.0f;
-			this->_m14 = 0.0f;
-			this->_m15 = 1.0f;
-
-
-		}
-	}
-
+    namespace
+    {
+        constexpr float orientationSineFloor = 32.0f * std::numeric_limits<float>::epsilon();
+        constexpr double unitAxisTolerance = 8.0 * std::numeric_limits<float>::epsilon();
+
+        Vec3 LeastAlignedAxis(const Vec3& direction)
+        {
+            const float x = std::abs(direction.x());
+            const float y = std::abs(direction.y());
+            const float z = std::abs(direction.z());
+            if (x <= y && x <= z)
+                return Vec3(1.0f, 0.0f, 0.0f);
+            if (y <= z)
+                return Vec3(0.0f, 1.0f, 0.0f);
+            return Vec3(0.0f, 0.0f, 1.0f);
+        }
+    }
+
+    Rot::Rot() : Mat4(Identity) {}
+
+    Rot::Rot(Identity_enum) : Mat4(Identity) {}
+
+    Rot::Rot(const Mat4& matrix) : Mat4(matrix) {}
+
+    Rot::Rot(Rot1 axis, float angle)
+    {
+        set(axis, angle);
+    }
+
+    Rot::Rot(Rot3 order, float xAngle, float yAngle, float zAngle)
+    {
+        set(order, xAngle, yAngle, zAngle);
+    }
+
+    Rot::Rot(Axis mode, const Vec3& axis, float angle)
+    {
+        set(mode, axis, angle);
+    }
+
+    Rot::Rot(Orient mode, const Vec3& forward, const Vec3& up)
+    {
+        set(mode, forward, up);
+    }
+
+    void Rot::set(Identity_enum)
+    {
+        Mat4::set(Identity);
+    }
+
+    void Rot::set(const Rot& rotation)
+    {
+        Mat4::set(rotation);
+    }
+
+    void Rot::set(Rot1 axis, float angle)
+    {
+        set(Identity);
+        if (!std::isfinite(angle))
+            return;
+
+        const float cosine = std::cos(angle);
+        const float sine = std::sin(angle);
+        switch (axis)
+        {
+        case Rot1::X:
+            _m5 = cosine; _m6 = sine;
+            _m9 = -sine;  _m10 = cosine;
+            break;
+        case Rot1::Y:
+            _m0 = cosine; _m2 = -sine;
+            _m8 = sine;   _m10 = cosine;
+            break;
+        case Rot1::Z:
+            _m0 = cosine; _m1 = sine;
+            _m4 = -sine;  _m5 = cosine;
+            break;
+        }
+    }
+
+    void Rot::set(Rot3 order, float xAngle, float yAngle, float zAngle)
+    {
+        if (!std::isfinite(xAngle) || !std::isfinite(yAngle) || !std::isfinite(zAngle))
+        {
+            set(Identity);
+            return;
+        }
+        const Rot x(Rot1::X, xAngle);
+        const Rot y(Rot1::Y, yAngle);
+        const Rot z(Rot1::Z, zAngle);
+        switch (order)
+        {
+        case Rot3::XYZ: Mat4::set(x * y * z); break;
+        case Rot3::XZY: Mat4::set(x * z * y); break;
+        case Rot3::YXZ: Mat4::set(y * x * z); break;
+        case Rot3::YZX: Mat4::set(y * z * x); break;
+        case Rot3::ZXY: Mat4::set(z * x * y); break;
+        case Rot3::ZYX: Mat4::set(z * y * x); break;
+        default: set(Identity); break;
+        }
+    }
+
+    void Rot::set(Axis mode, const Vec3& axis, float angle)
+    {
+        const double inverseLength = Detail::InverseLength(axis.x(), axis.y(), axis.z());
+        if (!std::isfinite(angle) || inverseLength == 0.0 ||
+            (mode != Axis::AxisAngle && mode != Axis::UnitAxisAngle) ||
+            (mode == Axis::UnitAxisAngle && std::abs(1.0 / inverseLength - 1.0) > unitAxisTolerance))
+        {
+            set(Identity);
+            return;
+        }
+
+        const double x = axis.x() * inverseLength;
+        const double y = axis.y() * inverseLength;
+        const double z = axis.z() * inverseLength;
+        const double c = std::cos(static_cast<double>(angle));
+        const double s = std::sin(static_cast<double>(angle));
+        const double t = 1.0 - c;
+
+        // Rodrigues' formula in the row-vector convention.
+        Mat4::set(
+            Vec4(static_cast<float>(c + x*x*t), static_cast<float>(x*y*t + z*s), static_cast<float>(x*z*t - y*s), 0.0f),
+            Vec4(static_cast<float>(x*y*t - z*s), static_cast<float>(c + y*y*t), static_cast<float>(y*z*t + x*s), 0.0f),
+            Vec4(static_cast<float>(x*z*t + y*s), static_cast<float>(y*z*t - x*s), static_cast<float>(c + z*z*t), 0.0f),
+            Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+    }
+
+    void Rot::set(Orient mode, const Vec3& forward, const Vec3& up)
+    {
+        const Vec3 unitForward = forward.getNorm();
+        if (unitForward.isZero(0.0f) ||
+            (mode != Orient::LocalToWorld && mode != Orient::WorldToLocal))
+        {
+            set(Identity);
+            return;
+        }
+
+        Vec3 right = up.getNorm().cross(unitForward);
+        if (right.dot(right) <= orientationSineFloor * orientationSineFloor)
+            right = LeastAlignedAxis(unitForward).cross(unitForward);
+        right.norm();
+        const Vec3 correctedUp = unitForward.cross(right).getNorm();
+        Mat4::set(Vec4(right, 0.0f), Vec4(correctedUp, 0.0f), Vec4(unitForward, 0.0f),
+            Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+        if (mode == Orient::WorldToLocal)
+            T();
+    }
 }
-
-// ---  End of File ---

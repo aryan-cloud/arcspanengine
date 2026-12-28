@@ -3,6 +3,9 @@
 //-----------------------------------------------------------------------------
 
 #include "Arcspan/Math.h"
+#include "InvertMatrix.h"
+
+#include <stdexcept>
 
 namespace Arcspan::Math
 {
@@ -333,33 +336,37 @@ namespace Arcspan::Math
 		return result;
 	}
 
+	bool Mat3::tryInverse(Mat3& out) const noexcept
+	{
+		const float input[3][3] = {
+			{_m0, _m1, _m2},
+			{_m4, _m5, _m6},
+			{_m8, _m9, _m10}
+		};
+		float inverse[3][3];
+		if (!Detail::InvertMatrix(input, inverse))
+			return false;
+
+		Mat3 result;
+		result._m0 = inverse[0][0];
+		result._m1 = inverse[0][1];
+		result._m2 = inverse[0][2];
+		result._m4 = inverse[1][0];
+		result._m5 = inverse[1][1];
+		result._m6 = inverse[1][2];
+		result._m8 = inverse[2][0];
+		result._m9 = inverse[2][1];
+		result._m10 = inverse[2][2];
+		out = result;
+		return true;
+	}
+
 	Mat3 Mat3::getInv(void) const
 	{
-		float det = this->det();
-
-		if (Util::isZero(det, MATH_TOLERANCE))
-		{
-
-			return Mat3(Identity);
-		}
-
-		float invDet = 1.0f / det;
-
-		Mat3 invMat;
-
-		invMat._m0 = ((_m5 * _m10) - (_m6 * _m9)) * invDet;
-		invMat._m1 = ((_m2 * _m9) - (_m1 * _m10)) * invDet;
-		invMat._m2 = ((_m1 * _m6) - (_m2 * _m5)) * invDet;
-
-		invMat._m4 = ((_m6 * _m8) - (_m4 * _m10)) * invDet;
-		invMat._m5 = ((_m0 * _m10) - (_m2 * _m8)) * invDet;
-		invMat._m6 = ((_m2 * _m4) - (_m0 * _m6)) * invDet;
-
-		invMat._m8 = ((_m4 * _m9) - (_m5 * _m8)) * invDet;
-		invMat._m9 = ((_m1 * _m8) - (_m0 * _m9)) * invDet;
-		invMat._m10 = ((_m0 * _m5) - (_m1 * _m4)) * invDet;
-
-		return invMat;
+		Mat3 result;
+		if (!tryInverse(result))
+			throw std::domain_error("Mat3 cannot be inverted");
+		return result;
 	}
 
 	Mat3& Mat3::inv(void)

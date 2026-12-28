@@ -3,6 +3,7 @@
 //-----------------------------------------------------------------------------
 
 #include "Arcspan/Math.h"
+#include "VectorLength.h"
 
 #include <cmath>
 #include <cstdio>
@@ -183,26 +184,21 @@ namespace Arcspan::Math
 		return *this;
 	}
 
-	Vec4& Vec4::norm(void)
+	Vec4& Vec4::norm(void) noexcept
 	{
-		float magnitude = this->len();
-		if (magnitude > MATH_TOLERANCE)
-		{
-			float norm = 1.0f / magnitude;
-			_vx = _vx * norm;
-			_vy = _vy * norm;
-			_vz = _vz * norm;
-			_vw = _vw * norm;
-		}
+		*this = getNorm();
 		return *this;
 	}
 
-	Vec4 Vec4::getNorm(void) const
+	Vec4 Vec4::getNorm(void) const noexcept
 	{
-		Vec4 norm = Vec4(_vx, _vy, _vz, _vw);
-		norm.norm();
-		return norm;
+		const double inverseLength = Detail::InverseLength(_vx, _vy, _vz, _vw);
+		if (inverseLength == 0.0)
+			return Vec4();
+		return Vec4(static_cast<float>(_vx * inverseLength), static_cast<float>(_vy * inverseLength), static_cast<float>(_vz * inverseLength), static_cast<float>(_vw * inverseLength));
 	}
+
+
 
 	float Vec4::dot(const Vec4& vIn) const
 	{

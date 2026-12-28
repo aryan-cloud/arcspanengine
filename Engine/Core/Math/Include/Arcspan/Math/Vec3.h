@@ -89,13 +89,15 @@ namespace Arcspan::Math
 		Vec3 &operator*= (const Mat3 &m);
 
 		// Vector functions
-		Vec3 &norm(void);
-		Vec3 getNorm(void) const;
+		// Zero or non-finite input produces a zero vector.
+		Vec3 &norm(void) noexcept;
+		Vec3 getNorm(void) const noexcept;
 		float dot(const Vec3 &vIn) const;
 		Vec3 cross(const Vec3 &vIn) const;
 		//float len() const;
 		Vec3Proxy len(void) const;
-		float getAngle(const Vec3 &vIn) const;
+		// Returns radians in [0, pi], or zero for a zero or non-finite input.
+		float getAngle(const Vec3 &vIn) const noexcept;
 
 		// set
 		void set(const float inX, const float inY, const float inZ);
