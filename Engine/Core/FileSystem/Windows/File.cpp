@@ -146,7 +146,13 @@ namespace Arcspan
         DWORD method = 0;
         switch (origin)
         {
-        case SeekOrigin::Begin: method = FILE_BEGIN; break;
+        case SeekOrigin::Begin:
+            if (offset < 0)
+            {
+                throw std::system_error(std::make_error_code(std::errc::invalid_argument), "Seek file");
+            }
+            method = FILE_BEGIN;
+            break;
         case SeekOrigin::Current: method = FILE_CURRENT; break;
         case SeekOrigin::End: method = FILE_END; break;
         default: throw std::invalid_argument("Invalid file seek origin");

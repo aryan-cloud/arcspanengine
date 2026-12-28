@@ -25,6 +25,18 @@ namespace Arcspan
         {
             throw std::invalid_argument("FileSystem::Open requires a nonempty relative path");
         }
-        return File::Open(baseDirectory / relativePath, mode);
+
+        const auto normalized = relativePath.lexically_normal();
+        for (const auto& component : normalized)
+        {
+            if (component == std::filesystem::path(".."))
+            {
+                throw std::invalid_argument("FileSystem::Open path escapes its base directory");
+            }
+        }
+
+        // This is lexical validation only; symbolic links and Windows junctions
+        // can still redirect the resolved path outside the base directory.
+        return File::Open(baseDirectory / normalized, mode);
     }
 }

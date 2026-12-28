@@ -201,6 +201,53 @@ namespace
         ExpectError<std::invalid_argument>([&] { (void)files.Open(L"C:file.bin", Mode::Read); });
     }
 
+    void RejectParentTraversal(const fs::path& root)
+    {
+        const FileSystem files(root / "base");
+        ExpectError<std::invalid_argument>([&] { (void)files.Open("../file.bin", Mode::Write); });
+    }
+
+    void RejectNestedParentTraversal(const fs::path& root)
+    {
+        const FileSystem files(root / "base");
+        ExpectError<std::invalid_argument>([&] { (void)files.Open("assets/../../file.bin", Mode::Write); });
+    }
+
+    void RejectBackslashParentTraversal(const fs::path& root)
+    {
+        const FileSystem files(root / "base");
+        ExpectError<std::invalid_argument>([&] { (void)files.Open(L"assets\\..\\..\\file.bin", Mode::Write); });
+    }
+
+    void AllowInternalParentTraversal(const fs::path& root)
+    {
+        const auto base = root / "base";
+        fs::create_directory(base);
+        const FileSystem files(base);
+        files.Open("assets/../file.bin", Mode::Write).Write(data);
+        Check(fs::file_size(base / "file.bin") == data.size(), "Internal parent traversal stays within the base");
+    }
+
+    void AllowNestedRelativePath(const fs::path& root)
+    {
+        const auto base = root / "base";
+        fs::create_directories(base / "assets" / "models");
+        const FileSystem files(base);
+        files.Open("assets/models/player.bin", Mode::Write).Write(data);
+        Check(fs::file_size(base / "assets/models/player.bin") == data.size(), "Nested relative paths remain supported");
+    }
+
+    void RejectTraversalDoesNotModifyOutsideFile(const fs::path& root)
+    {
+        const auto base = root / "base";
+        const auto outside = root / "outside.bin";
+        fs::create_directory(base);
+        WriteFixture(outside);
+        const FileSystem files(base);
+        ExpectError<std::invalid_argument>([&] { (void)files.Open("../outside.bin", Mode::Write); });
+        Check(fs::file_size(outside) == data.size(), "Rejected traversal does not truncate an outside file");
+    }
+
     void RejectEmbeddedNullInBase(const fs::path& root)
     {
         const auto invalid = root / std::wstring(L"base\0name", 9);
@@ -327,6 +374,44 @@ namespace
         ExpectError<std::system_error>([&] { (void)file.Seek(-1); });
     }
 
+    void RejectNegativeAbsoluteSeek(const fs::path& root)
+    {
+        const auto path = root / "file.bin";
+        WriteFixture(path);
+        auto file = File::Open(path, Mode::Read);
+        (void)file.Seek(2);
+        try
+        {
+            (void)file.Seek(-1);
+            Check(false, "Negative absolute seeks must fail");
+        }
+        catch (const std::system_error& error)
+        {
+            Check(error.code() == std::make_error_code(std::errc::invalid_argument),
+                  "Negative absolute seeks report invalid_argument");
+        }
+    }
+
+    void AllowNegativeRelativeAndEndSeeks(const fs::path& root)
+    {
+        const auto path = root / "file.bin";
+        WriteFixture(path);
+        auto file = File::Open(path, Mode::Read);
+        (void)file.Seek(3);
+        Check(file.Seek(-2, Origin::Current) == 1, "Negative current seek remains supported");
+        Check(file.Seek(-1, Origin::End) == data.size() - 1, "Negative end seek remains supported");
+    }
+
+    void FailedAbsoluteSeekPreservesPosition(const fs::path& root)
+    {
+        const auto path = root / "file.bin";
+        WriteFixture(path);
+        auto file = File::Open(path, Mode::Read);
+        (void)file.Seek(2);
+        ExpectError<std::system_error>([&] { (void)file.Seek(-1, Origin::Begin); });
+        Check(file.Tell() == 2, "A failed absolute seek preserves the current position");
+    }
+
     void TellTracksReadAndWrite(const fs::path& root)
     {
         const auto path = root / "file.bin";
@@ -420,6 +505,12 @@ namespace
         {"IndependentBaseDirectories", IndependentBaseDirectories},
         {"MissingBaseDirectoryFails", MissingBaseDirectoryFails},
         {"RejectRootedPathAtBase", RejectRootedPathAtBase},
+        {"RejectParentTraversal", RejectParentTraversal},
+        {"RejectNestedParentTraversal", RejectNestedParentTraversal},
+        {"RejectBackslashParentTraversal", RejectBackslashParentTraversal},
+        {"AllowInternalParentTraversal", AllowInternalParentTraversal},
+        {"AllowNestedRelativePath", AllowNestedRelativePath},
+        {"RejectTraversalDoesNotModifyOutsideFile", RejectTraversalDoesNotModifyOutsideFile},
         {"RejectEmbeddedNullInBase", RejectEmbeddedNullInBase},
         {"RejectEmptyRelativePath", RejectEmptyRelativePath},
         {"BaseWithoutTrailingSeparator", BaseWithoutTrailingSeparator},
@@ -435,6 +526,9 @@ namespace
         {"IndependentReadPositions", IndependentReadPositions},
         {"ReadAfterFlush", ReadAfterFlush},
         {"SeekFromEveryOrigin", SeekFromEveryOrigin},
+        {"RejectNegativeAbsoluteSeek", RejectNegativeAbsoluteSeek},
+        {"AllowNegativeRelativeAndEndSeeks", AllowNegativeRelativeAndEndSeeks},
+        {"FailedAbsoluteSeekPreservesPosition", FailedAbsoluteSeekPreservesPosition},
         {"TellTracksReadAndWrite", TellTracksReadAndWrite},
         {"ReadReportsShortCountAtEof", ReadReportsShortCountAtEof},
         {"ExactReadFailsAtEof", ExactReadFailsAtEof},
