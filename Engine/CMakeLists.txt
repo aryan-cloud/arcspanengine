@@ -12,6 +12,25 @@ target_compile_features(ArcspanMemory PUBLIC cxx_std_23)
 target_include_directories(ArcspanMemory PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Core/Memory")
 target_compile_definitions(ArcspanMemory PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX)
 
+add_library(ArcspanMath STATIC
+    Core/Math/Source/Mat3.cpp
+    Core/Math/Source/Mat4.cpp
+    Core/Math/Source/Mat4Proxy.cpp
+    Core/Math/Source/Rot.cpp
+    Core/Math/Source/Scale.cpp
+    Core/Math/Source/Trans.cpp
+    Core/Math/Source/Trig.cpp
+    Core/Math/Source/Util.cpp
+    Core/Math/Source/Vec3.cpp
+    Core/Math/Source/Vec3App.cpp
+    Core/Math/Source/Vec3Proxy.cpp
+    Core/Math/Source/Vec4.cpp
+    Core/Math/Source/Vec4Proxy.cpp
+)
+add_library(Arcspan::Math ALIAS ArcspanMath)
+target_compile_features(ArcspanMath PUBLIC cxx_std_23)
+target_include_directories(ArcspanMath PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Core/Math/Include")
+
 add_library(ArcspanFileSystem STATIC
     Core/FileSystem/FileSystem.cpp
     Core/FileSystem/Windows/File.cpp
