@@ -95,6 +95,18 @@ namespace
         MATH_CHECK(world.isRotation(tolerance));
         MATH_CHECK(Near(local.det(), 1.0f));
         MATH_CHECK(Near(world.det(), 1.0f));
+        for (const Rot* orientation : {&local, &world})
+        {
+            const Vec3 xAxis(orientation->get(Row4::i0));
+            const Vec3 yAxis(orientation->get(Row4::i1));
+            const Vec3 zAxis(orientation->get(Row4::i2));
+            MATH_CHECK(Near(xAxis.dot(xAxis), 1.0f, tolerance, 0.0f));
+            MATH_CHECK(Near(yAxis.dot(yAxis), 1.0f, tolerance, 0.0f));
+            MATH_CHECK(Near(zAxis.dot(zAxis), 1.0f, tolerance, 0.0f));
+            MATH_CHECK(Near(xAxis.dot(yAxis), 0.0f, tolerance, 0.0f));
+            MATH_CHECK(Near(yAxis.dot(zAxis), 0.0f, tolerance, 0.0f));
+            MATH_CHECK(Near(zAxis.dot(xAxis), 0.0f, tolerance, 0.0f));
+        }
         MATH_CHECK(Vec3(local.get(Row4::i2)).isEqual(forward.getNorm(), tolerance));
         MATH_CHECK(local.getT().isEqual(world, 0.0f));
         MATH_CHECK((local * world).isIdentity(tolerance));
@@ -328,5 +340,33 @@ MATH_TEST(Numerical_RandomOrientationsAndVectors)
         const Rot combined = rotation * Rot(Rot1::Y, Sample(random));
         MATH_CHECK(combined.isRotation(5e-6f));
         MATH_CHECK(Near(combined.det(), 1.0f));
+    }
+}
+
+MATH_TEST(Numerical_NearlyParallelOrientation)
+{
+    const Vec3 forward(1.0f, 1.0f, 3.0f);
+    const Vec3 up(1.00002f, 1.0f, 3.0f);
+    CheckOrientation(forward, up);
+    CheckOrientation(forward, -up);
+}
+
+MATH_TEST(Numerical_RandomNearlyCollinearOrientations)
+{
+    std::mt19937 random(0x6f727468u);
+    for (int sample = 0; sample < sampleCount; ++sample)
+    {
+        const Vec3 forward = (Vec3(1.0f, 1.0f, 3.0f) + RandomVector(random)).getNorm();
+        const Vec3 tangent = forward.cross(Vec3(1.0f, 0.0f, 0.0f)).getNorm();
+        const float sign = sample % 2 == 0 ? 1.0f : -1.0f;
+        const float offset = 4.5e-5f + Sample(random) * 3.5e-5f;
+        const Vec3 up = sign * forward + offset * tangent;
+
+        // Exercise the cross product above the fallback threshold.
+        const Vec3 unitUp = up.getNorm();
+        const Vec3 cross = unitUp.cross(forward);
+        MATH_CHECK(cross.dot(cross) > 8.0e-6f * 8.0e-6f);
+        MATH_CHECK(Near(forward.dot(unitUp), sign, 5e-6f, 0.0f));
+        CheckOrientation(forward, up);
     }
 }

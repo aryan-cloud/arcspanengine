@@ -152,6 +152,8 @@ namespace Arcspan::Math
             right = LeastAlignedAxis(unitForward).cross(unitForward);
         right.norm();
         const Vec3 correctedUp = unitForward.cross(right).getNorm();
+        // The first cross product can lose precision when up is nearly collinear with forward.
+        right = correctedUp.cross(unitForward).getNorm();
         Mat4::set(Vec4(right, 0.0f), Vec4(correctedUp, 0.0f), Vec4(unitForward, 0.0f),
             Vec4(0.0f, 0.0f, 0.0f, 1.0f));
         if (mode == Orient::WorldToLocal)
