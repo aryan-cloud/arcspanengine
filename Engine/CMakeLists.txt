@@ -16,11 +16,13 @@ add_library(ArcspanMath STATIC
     Core/Math/Source/Mat3.cpp
     Core/Math/Source/Mat4.cpp
     Core/Math/Source/Mat4Proxy.cpp
+    Core/Math/Source/Quat.cpp
     Core/Math/Source/Rot.cpp
     Core/Math/Source/Scale.cpp
     Core/Math/Source/Trans.cpp
     Core/Math/Source/Trig.cpp
     Core/Math/Source/Util.cpp
+    Core/Math/Source/Vec2.cpp
     Core/Math/Source/Vec3.cpp
     Core/Math/Source/Vec3App.cpp
     Core/Math/Source/Vec3Proxy.cpp
