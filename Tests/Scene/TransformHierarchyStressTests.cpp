@@ -267,3 +267,74 @@ MATH_TEST(Hierarchy_RandomizedKeepWorldAcrossUniformParents)
         MATH_CHECK(hierarchy.tryGetWorldMatrix(leaf, leafAfter) && leafAfter.isEqual(leafBefore, 3e-5f));
     }
 }
+
+MATH_TEST(Hierarchy_KeepWorldExactRepresentableSweep)
+{
+    int rejected = 0, mismatch = 0;
+    for (int scale = 1; scale <= 20; ++scale)
+    {
+        for (int i = 1; i <= 256; ++i)
+        {
+            TransformHierarchy hierarchy;
+            const float factor = static_cast<float>(scale);
+            const Transform parentTransform(Vec3(static_cast<float>(i * scale + 1), 0, 0), Quat(), Vec3(factor, factor, factor));
+            const Transform childTransform(Vec3(1, 0, 0), Quat(), Vec3(factor, factor, factor));
+            const Transform expected(Vec3(-static_cast<float>(i), 0, 0));
+            const Mat4 initial = childTransform.toMatrix();
+            MATH_CHECK((expected.toMatrix() * parentTransform.toMatrix()).isEqual(initial, 0.0f));
+            const auto parent = hierarchy.create(parentTransform);
+            const auto child = hierarchy.create(childTransform);
+            if (!hierarchy.reparent(child, parent, ReparentMode::KeepWorld))
+            {
+                ++rejected;
+                continue;
+            }
+            TransformHandle actualParent;
+            Transform local;
+            Mat4 world;
+            MATH_CHECK(hierarchy.tryGetParent(child, actualParent) && actualParent == parent);
+            MATH_CHECK(hierarchy.tryGetLocalTransform(child, local));
+            MATH_CHECK(local.position.isEqual(expected.position, 0.0f));
+            MATH_CHECK(local.scale.isEqual(expected.scale, 0.0f));
+            MATH_CHECK(hierarchy.tryGetWorldMatrix(child, world));
+            if (!world.isEqual(initial, 0.0f))
+                ++mismatch;
+        }
+    }
+    std::printf("Exact sweep: 5120 cases, %d rejected, %d world mismatches\n", rejected, mismatch);
+    MATH_CHECK(rejected == 0);
+    MATH_CHECK(mismatch == 0);
+}
+
+MATH_TEST(Hierarchy_KeepWorldNegativeScaleAxes)
+{
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        for (float sign : {-1.0f, 1.0f})
+        {
+            TransformHierarchy hierarchy;
+            Vec3 position;
+            if (axis == 0) position.x(sign * 218.0f);
+            if (axis == 1) position.y(sign * 218.0f);
+            if (axis == 2) position.z(sign * 218.0f);
+            const Vec3 scale(-7, -7, -7);
+            const auto parent = hierarchy.create(Transform(position, Quat(), scale));
+            Vec3 childPosition;
+            if (axis == 0) childPosition.x(sign);
+            if (axis == 1) childPosition.y(sign);
+            if (axis == 2) childPosition.z(sign);
+            const auto child = hierarchy.create(Transform(childPosition, Quat(), scale));
+            const Mat4 original = Transform(childPosition, Quat(), scale).toMatrix();
+            MATH_CHECK(hierarchy.reparent(child, parent, ReparentMode::KeepWorld));
+            Transform local;
+            MATH_CHECK(hierarchy.tryGetLocalTransform(child, local));
+            Vec3 expected;
+            if (axis == 0) expected.x(sign * 31.0f);
+            if (axis == 1) expected.y(sign * 31.0f);
+            if (axis == 2) expected.z(sign * 31.0f);
+            MATH_CHECK(local.position.isEqual(expected, 0.0f));
+            Mat4 actual;
+            MATH_CHECK(hierarchy.tryGetWorldMatrix(child, actual) && actual.isEqual(original, 0.0f));
+        }
+    }
+}

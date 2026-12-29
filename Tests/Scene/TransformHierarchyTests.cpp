@@ -343,3 +343,20 @@ MATH_TEST(Hierarchy_KeepWorldAffineParentAndOverflow)
     MATH_CHECK(!Parent(hierarchy, opposite));
     MATH_CHECK(World(hierarchy, opposite).m12() == -max);
 }
+
+MATH_TEST(Hierarchy_KeepWorldScaleSevenPrecision)
+{
+    TransformHierarchy hierarchy;
+    const auto parent = hierarchy.create(Transform(Vec3(218, 0, 0), Quat(), Vec3(7, 7, 7)));
+    const auto child = hierarchy.create(Transform(Vec3(1, 0, 0), Quat(), Vec3(7, 7, 7)));
+    const auto leaf = hierarchy.create(Transform(Vec3(1, 2, 3)), child);
+    const Mat4 initial = World(hierarchy, child), leafInitial = World(hierarchy, leaf);
+    MATH_CHECK(hierarchy.reparent(child, parent, ReparentMode::KeepWorld));
+    const Transform local = Local(hierarchy, child);
+    MATH_CHECK(local.position.isEqual(Vec3(-31, 0, 0), 0.0f));
+    MATH_CHECK(local.scale.isEqual(Vec3(1, 1, 1), 0.0f));
+    MATH_CHECK(Parent(hierarchy, child) == parent);
+    MATH_CHECK(World(hierarchy, child).isEqual(initial, 0.0f));
+    MATH_CHECK(World(hierarchy, leaf).isEqual(leafInitial, 0.0f));
+    MATH_CHECK(!Access::HasDirtyNodes(hierarchy));
+}

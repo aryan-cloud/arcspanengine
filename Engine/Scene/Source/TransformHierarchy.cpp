@@ -45,9 +45,20 @@ namespace Arcspan::Scene
                 const double x = static_cast<double>(source.x()) - (translation ? parent.m12() : 0.0);
                 const double y = static_cast<double>(source.y()) - (translation ? parent.m13() : 0.0);
                 const double z = static_cast<double>(source.z()) - (translation ? parent.m14() : 0.0);
-                const double resultX = x * inverse.m0() + y * inverse.m4() + z * inverse.m8();
-                const double resultY = x * inverse.m1() + y * inverse.m5() + z * inverse.m9();
-                const double resultZ = x * inverse.m2() + y * inverse.m6() + z * inverse.m10();
+                double resultX = x * inverse.m0() + y * inverse.m4() + z * inverse.m8();
+                double resultY = x * inverse.m1() + y * inverse.m5() + z * inverse.m9();
+                double resultZ = x * inverse.m2() + y * inverse.m6() + z * inverse.m10();
+                if (translation)
+                {
+                    // Correct the error from float-rounded inverse coefficients
+                    // using the residual against the original parent matrix.
+                    const double dx = x - (resultX * parent.m0() + resultY * parent.m4() + resultZ * parent.m8());
+                    const double dy = y - (resultX * parent.m1() + resultY * parent.m5() + resultZ * parent.m9());
+                    const double dz = z - (resultX * parent.m2() + resultY * parent.m6() + resultZ * parent.m10());
+                    resultX += dx * inverse.m0() + dy * inverse.m4() + dz * inverse.m8();
+                    resultY += dx * inverse.m1() + dy * inverse.m5() + dz * inverse.m9();
+                    resultZ += dx * inverse.m2() + dy * inverse.m6() + dz * inverse.m10();
+                }
                 if (!(std::abs(resultX) <= limit && std::abs(resultY) <= limit && std::abs(resultZ) <= limit))
                     return false;
                 local[row].set(static_cast<float>(resultX), static_cast<float>(resultY),

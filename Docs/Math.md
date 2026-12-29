@@ -193,11 +193,11 @@ cmake --build build/math --config Release
 ctest --test-dir build/math -C Release --output-on-failure
 ```
 
-Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` or `ArcspanSceneTests` for the standalone test executables. The runner accepts one case name, and CMake registers the test declarations as individual `Math.*` and `Scene.*` entries. The suite contains 428 engine cases, including 296 math cases and 16 Scene cases. Compile-time checks verify the public value layouts, including the offsets in `Transform`.
+Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` or `ArcspanSceneTests` for the standalone test executables. The runner accepts one case name, and CMake registers the test declarations as individual `Math.*` and `Scene.*` entries. The suite contains 431 engine cases, including 296 math cases and 19 Scene cases. Compile-time checks verify the public value layouts, including the offsets in `Transform`.
 
 The numerical cases include 10,000-sample runs for `Vec2` geometry, quaternion arithmetic, quaternion rotations and quaternion interpolation. A separate 10,000-pair run checks both interpolators near physical half-turns against a double-precision midpoint reference. Regression cases cover the hemisphere sign and vector rotation at the finite float boundary. The 10,000-sample cases for well-conditioned matrices, orientations and nearly collinear inputs continue to run.
 
-Windows x64 MSVC Debug and Release each passed all 428 tests. The separately instrumented MSVC AddressSanitizer build passed all 312 Math and Scene tests. The math runner executed 1,346,263 assertions, including 270,151 in the 13 Transform cases. The Scene runner executed 2,038,345 assertions. Both runners produced the same counts in all three configurations. The `/W4` builds report C4324 for the intentional tail padding in `Vec3`.
+Windows x64 MSVC Debug and Release each passed all 431 tests. The separately instrumented MSVC AddressSanitizer build passed all 315 Math and Scene tests. The math runner executed 1,346,263 assertions, including 270,151 in the 13 Transform cases. The Scene runner executed 2,069,104 assertions. Both runners produced the same counts in all three configurations. The `/W4` builds report C4324 for the intentional tail padding in `Vec3`.
 
 ## 11. Future SIMD optimization
 
