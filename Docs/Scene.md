@@ -93,7 +93,11 @@ A lazy query may refresh other descendants of the same dirty ancestor. The desig
 
 ## Reparenting and destruction
 
-<code>KeepLocal</code> retains the current local TRS. <code>KeepWorld</code> computes $M_{local,new}=M_{world,old}(M_{parent,new})^{-1}$ and checks that the result can be represented by TRS. Detaching uses an empty parent with an identity parent matrix. A singular parent, a sheared local result, or an inaccurate world reconstruction causes failure. Reconstruction uses a row-relative bound for the linear part and a combined absolute and relative bound for translation. The hierarchy commits the parent and local value only after validation. Failed reparenting may refresh caches while checking the existing matrices, which preserves their observable values and all relationships. Reparenting to the existing parent succeeds without changing anything.
+<code>KeepLocal</code> retains the current local TRS. For <code>KeepWorld</code>, let the old world linear block and offset be $(A,t)$ and the new parent's be $(B,p)$. A local linear block $L$ and offset $u$ must satisfy $LB=A$ and $uB+p=t$. The hierarchy therefore computes $L=AB^{-1}$ and $u=(t-p)B^{-1}$. The latter subtracts the original offsets before applying the checked inverse linear block. Multiplying by the full float inverse would instead introduce cancellation from the rounded inverse translation $-pB^{-1}$.
+
+The calculation uses double subtraction and accumulation, checks the final entries before narrowing to float, and explicitly sets the affine homogeneous column. It works with full affine parents, including sheared ones. The candidate still has to pass TRS decomposition and world reconstruction. Detaching uses the original world matrix as the proposed local matrix. A singular parent, an out-of-range component, a sheared local result, or an inaccurate world reconstruction causes failure. Reconstruction retains the existing row-relative bound for the linear part and the existing absolute and relative bounds for translation. The cached inputs, inverse linear block, and final local values are still floats, so lost input detail or an offset the local TRS cannot encode can still prevent a world-preserving move.
+
+The hierarchy commits the parent and local value only after validation. Failed reparenting may refresh caches while checking the existing matrices, which preserves their observable values and all relationships. Reparenting to the existing parent succeeds without changing anything.
 
 ```mermaid
 flowchart TD
@@ -162,6 +166,6 @@ int main()
 
 ## Validation and future integration
 
-The suite compares 10,000 randomized scene mutations with world matrices independently recomputed from ancestor chains and verifies 10,000 KeepWorld reparentings between uniform-scale parents. Stress tests exercise wide lists, 10,000-node chains, multiple roots, reallocation, clearing and slot reuse, and generation retirement. A separate MSVC Debug CRT probe found no outstanding allocations after five cycles of building and destroying a 10,000-node subtree and reusing its slots. See the [math guide](Math.md#10-testing-and-validation) for the verified totals.
+The 16 Scene cases compare 10,000 randomized scene mutations with world matrices independently recomputed from ancestor chains and verify 10,000 KeepWorld reparentings between uniform-scale parents. Targeted cases check exact relative translation, sheared parents, and overflow rejection. Stress tests exercise wide lists, 10,000-node chains, multiple roots, reallocation, clearing and slot reuse, and generation retirement. A separate MSVC Debug CRT probe found no outstanding allocations after five cycles of building and destroying a 10,000-node subtree and reusing its slots. See the [math guide](Math.md#10-testing-and-validation) for the verified totals.
 
 Future ECS integration can store handles as references to scene-owned nodes. Future rendering can consume world matrices, and animation can use local transform interpolation before a hierarchy update. Bone palettes, entity ownership, concurrent hierarchy updates, and synchronization of world-matrix reads require separate designs.

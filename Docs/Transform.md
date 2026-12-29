@@ -46,7 +46,13 @@ This returns one representative of a non-unique decomposition. For <code>Scale(-
 
 ## Checked inverses and interpolation
 
-<code>tryInverseMatrix()</code> uses <code>Mat4::tryInverse()</code> and inherits its stability checks. A general inverse may not have the original scale-rotate-translate ordering, so it returns a matrix. <code>tryInverseTransformPoint()</code> and <code>tryInverseTransformVector()</code> apply that matrix with double accumulators and reject non-finite outputs. They require a usable inverse of the full matrix. Checked normal and inverse operations leave their outputs unchanged on failure and allow aliasing. Zero scale makes the inverse and normal operations fail. A zero-length normal also fails.
+<code>tryInverseMatrix()</code> uses <code>Mat4::tryInverse()</code> and inherits its stability checks. A general inverse may not have the original scale-rotate-translate ordering, so it returns a matrix.
+
+For row vectors with linear block $L=SR$ and translation $t$, the forward point is $q=pL+t$, giving $p=(q-t)L^{-1}$. The checked point operation subtracts the original translation in double, then multiplies by the checked inverse's linear block with double accumulators. A float inverse matrix stores $-tL^{-1}$ rounded separately. Adding that stored term to $qL^{-1}$ can lose the small local offset even with double accumulators. The vector operation uses $vL^{-1}$ directly because displacement has no translation.
+
+Both functions still require a usable inverse of the full matrix. They narrow only the final components, reject non-finite or out-of-range results, and preserve the output on failure, including when it aliases the input. Inverse coefficients and input coordinates remain floats. In particular, a local displacement already lost when the forward point rounded cannot be recovered. Zero scale makes the inverse and normal operations fail. A zero-length normal also fails.
+
+The 13 Transform cases include exact inverse-origin regressions and 10,000 seeded affine inverse samples checked against a double-precision reference. See the [validation totals](Math.md#10-testing-and-validation).
 
 <code>Transform::Interpolate(start,end,t)</code> linearly interpolates translation and scale in double and uses quaternion SLERP for rotation. Finite parameters are clamped to $[0,1]$, and non-finite parameters select the start. Endpoints return the supplied values, including quaternion signs. Interior SLERP samples take the shortest rotation path. Signed scale components interpolate componentwise and may cross zero, producing a singular transform that has no inverse.
 

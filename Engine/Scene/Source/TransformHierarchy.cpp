@@ -33,6 +33,30 @@ namespace Arcspan::Scene
             return true;
         }
 
+        bool TryRelativeAffine(const Mat4& world, const Mat4& parent, const Mat4& inverse, Mat4& out) noexcept
+        {
+            constexpr double limit = std::numeric_limits<float>::max();
+            Vec4 local[4];
+            for (int row = 0; row < 4; ++row)
+            {
+                const Vec4 source = world.get(rows[row]);
+                const bool translation = row == 3;
+                // With row vectors, local offset = (world offset - parent offset) * inverseLinear.
+                const double x = static_cast<double>(source.x()) - (translation ? parent.m12() : 0.0);
+                const double y = static_cast<double>(source.y()) - (translation ? parent.m13() : 0.0);
+                const double z = static_cast<double>(source.z()) - (translation ? parent.m14() : 0.0);
+                const double resultX = x * inverse.m0() + y * inverse.m4() + z * inverse.m8();
+                const double resultY = x * inverse.m1() + y * inverse.m5() + z * inverse.m9();
+                const double resultZ = x * inverse.m2() + y * inverse.m6() + z * inverse.m10();
+                if (!(std::abs(resultX) <= limit && std::abs(resultY) <= limit && std::abs(resultZ) <= limit))
+                    return false;
+                local[row].set(static_cast<float>(resultX), static_cast<float>(resultY),
+                    static_cast<float>(resultZ), translation ? 1.0f : 0.0f);
+            }
+            out = Mat4(local[0], local[1], local[2], local[3]);
+            return true;
+        }
+
         bool PreservesWorld(const Mat4& expected, const Mat4& candidate) noexcept
         {
             constexpr double relativeTolerance = 1e-5;
@@ -237,9 +261,9 @@ namespace Arcspan::Scene
             if (parent)
             {
                 Math::Mat4 inverse;
-                if (!tryGetWorldMatrix(parent, parentWorld) || !parentWorld.tryInverse(inverse))
+                if (!tryGetWorldMatrix(parent, parentWorld) || !parentWorld.tryInverse(inverse) ||
+                    !TryRelativeAffine(oldWorld, parentWorld, inverse, newLocal))
                     return false;
-                newLocal = oldWorld * inverse;
             }
 
             Math::Transform local;

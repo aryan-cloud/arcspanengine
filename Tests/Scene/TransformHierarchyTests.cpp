@@ -301,3 +301,45 @@ MATH_TEST(Hierarchy_NonFiniteLocalAndWorld)
     MATH_CHECK(hierarchy.tryGetWorldMatrix(child, unchanged));
     MATH_CHECK(unchanged.m12() == 2.0f && Parent(hierarchy, child) == root);
 }
+
+MATH_TEST(Hierarchy_KeepWorldExactRelativeTranslation)
+{
+    for (const float sign : {1.0f, -1.0f})
+    {
+        TransformHierarchy hierarchy;
+        const Vec3 scale(3, 3, 3);
+        const auto parent = hierarchy.create(Transform(Vec3(sign * 385, 0, 0), Quat(), scale));
+        const auto child = hierarchy.create(Transform(Vec3(sign, 0, 0), Quat(), scale));
+        const auto leaf = hierarchy.create(Transform(Vec3(0, 2, 0)), child);
+        const Mat4 oldWorld = World(hierarchy, child), leafWorld = World(hierarchy, leaf);
+        MATH_CHECK(hierarchy.reparent(child, parent, ReparentMode::KeepWorld));
+        const Transform local = Local(hierarchy, child);
+        MATH_CHECK(local.position.isEqual(Vec3(-128 * sign, 0, 0), 0.0f));
+        MATH_CHECK(local.scale.isEqual(Vec3(1, 1, 1), 0.0f));
+        MATH_CHECK(World(hierarchy, child).isEqual(oldWorld, 0.0f));
+        MATH_CHECK(World(hierarchy, leaf).isEqual(leafWorld, 0.0f));
+        MATH_CHECK(!Access::HasDirtyNodes(hierarchy));
+    }
+}
+
+MATH_TEST(Hierarchy_KeepWorldAffineParentAndOverflow)
+{
+    TransformHierarchy hierarchy;
+    const auto root = hierarchy.create(Transform(Vec3(1000, -500, 250), Quat(), Vec3(2, 3, 1)));
+    const Transform rotated(Vec3(), Quat(Rot1::Z, 0.4f), Vec3(1, 1, 1));
+    const auto first = hierarchy.create(rotated, root), second = hierarchy.create(rotated, root);
+    const auto child = hierarchy.create({}, first), leaf = hierarchy.create(Transform(Vec3(0, 0, 1)), child);
+    const Mat4 world = World(hierarchy, child), leafWorld = World(hierarchy, leaf);
+    Transform invalidTrs;
+    MATH_CHECK(!Transform::tryFromMatrix(World(hierarchy, second), invalidTrs));
+    MATH_CHECK(hierarchy.reparent(child, second, ReparentMode::KeepWorld));
+    MATH_CHECK(Local(hierarchy, child).position.isZero(0.0f));
+    MATH_CHECK(World(hierarchy, child).isEqual(world, tolerance));
+    MATH_CHECK(World(hierarchy, leaf).isEqual(leafWorld, tolerance));
+    const float max = std::numeric_limits<float>::max();
+    const auto distant = hierarchy.create(Transform(Vec3(max, 0, 0)));
+    const auto opposite = hierarchy.create(Transform(Vec3(-max, 0, 0)));
+    MATH_CHECK(!hierarchy.reparent(opposite, distant, ReparentMode::KeepWorld));
+    MATH_CHECK(!Parent(hierarchy, opposite));
+    MATH_CHECK(World(hierarchy, opposite).m12() == -max);
+}

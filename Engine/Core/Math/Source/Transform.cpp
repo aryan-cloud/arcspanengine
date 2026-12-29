@@ -34,7 +34,15 @@ namespace Arcspan::Math
             Mat4 inverse;
             if (!IsFinite(value) || !transform.tryInverseMatrix(inverse))
                 return false;
-            const Vec3 result = Apply(value, isPoint, inverse);
+            // Undo translation before applying the inverse linear block. The
+            // precomputed float inverse translation can lose the small offset.
+            const double x = static_cast<double>(value.x()) - (isPoint ? transform.position.x() : 0.0);
+            const double y = static_cast<double>(value.y()) - (isPoint ? transform.position.y() : 0.0);
+            const double z = static_cast<double>(value.z()) - (isPoint ? transform.position.z() : 0.0);
+            const Vec3 result(
+                Detail::NarrowFloat(x * inverse.m0() + y * inverse.m4() + z * inverse.m8()),
+                Detail::NarrowFloat(x * inverse.m1() + y * inverse.m5() + z * inverse.m9()),
+                Detail::NarrowFloat(x * inverse.m2() + y * inverse.m6() + z * inverse.m10()));
             if (!IsFinite(result))
                 return false;
             out = result;

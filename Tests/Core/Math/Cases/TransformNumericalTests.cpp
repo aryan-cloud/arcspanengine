@@ -2,6 +2,7 @@
 #include "TestSupport.h"
 
 #include <algorithm>
+#include <limits>
 #include <random>
 
 using namespace Arcspan::Math;
@@ -94,4 +95,57 @@ MATH_TEST(Transform_RandomizedDecompositionAndInterpolation)
         MATH_CHECK(mid.position.isEqual(position * (1.0f - t) + goal * t, tolerance));
         MATH_CHECK(mid.rotation.toMatrix().isEqual(Rot(Axis::AxisAngle, axis, angle * t), 2e-4f));
     }
+}
+
+MATH_TEST(Transform_InversePointTranslationPrecision)
+{
+    for (const float translation : {10000.0f, -10000.0f})
+    {
+        const Transform transform(Vec3(translation, 0, 0), Quat(), Vec3(0.003f, 0.003f, 0.003f));
+        Vec3 point = transform.position;
+        MATH_CHECK(transform.tryInverseTransformPoint(point, point));
+        MATH_CHECK(point.isZero(0.0f));
+    }
+}
+
+MATH_TEST(Transform_RandomizedAffineInversePrecision)
+{
+    std::mt19937 random(0x61666669u);
+    for (int sample = 0; sample < samples; ++sample)
+    {
+        const Vec3 axis = Vector(random);
+        const float radians = Sample(random) * MATH_PI;
+        const Vec3 position = Vector(random) * 50000.0f;
+        const Vec3 scale = Scales(random) * 0.004f;
+        const Transform transform(position, Quat::FromAxisAngle(axis, radians), scale);
+        const Vec3 offset = Vector(random) * 0.02f;
+        const Vec3 world = position + offset;
+        const Mat4 basis = Rot(Axis::AxisAngle, axis, radians);
+        const auto reference = [&](const Vec3& value, const Vec3& origin)
+        {
+            const double x = static_cast<double>(value.x()) - origin.x();
+            const double y = static_cast<double>(value.y()) - origin.y();
+            const double z = static_cast<double>(value.z()) - origin.z();
+            // Invert the rotation by transposing its independent Rodrigues basis,
+            // then divide by the original signed scale.
+            return Vec3(static_cast<float>((x*basis.m0() + y*basis.m1() + z*basis.m2()) / scale.x()),
+                static_cast<float>((x*basis.m4() + y*basis.m5() + z*basis.m6()) / scale.y()),
+                static_cast<float>((x*basis.m8() + y*basis.m9() + z*basis.m10()) / scale.z()));
+        };
+        Vec3 result;
+        MATH_CHECK(transform.tryInverseTransformPoint(world, result));
+        MATH_CHECK(result.isEqual(reference(world, position), tolerance));
+        MATH_CHECK(transform.tryInverseTransformVector(offset, result));
+        MATH_CHECK(result.isEqual(reference(offset, Vec3()), tolerance));
+        MATH_CHECK(transform.tryInverseTransformPoint(position, result) && result.isZero(0.0f));
+    }
+
+    const Transform singular(Vec3(10000, 0, 0), Quat(), Vec3(0, 1, 1));
+    Vec3 sentinel(1, 2, 3);
+    MATH_CHECK(!singular.tryInverseTransformPoint(singular.position, sentinel));
+    const float infinity = std::numeric_limits<float>::infinity();
+    MATH_CHECK(!Transform().tryInverseTransformPoint(Vec3(infinity, 0, 0), sentinel));
+    const float max = std::numeric_limits<float>::max();
+    MATH_CHECK(!Transform(Vec3(-max, 0, 0)).tryInverseTransformPoint(Vec3(max, 0, 0), sentinel));
+    MATH_CHECK(sentinel.isEqual(Vec3(1, 2, 3), 0.0f));
 }
