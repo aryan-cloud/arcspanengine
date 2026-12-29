@@ -18,6 +18,7 @@
 #include "Math/Trans.h"
 #include "Math/Rot.h"
 #include "Math/Quat.h"
+#include "Math/Transform.h"
 #include "Math/Mat3.h"
 #include "Math/Trig.h"
 #include "Math/Vec3App.h"

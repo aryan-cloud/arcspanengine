@@ -20,6 +20,7 @@ add_library(ArcspanMath STATIC
     Core/Math/Source/Rot.cpp
     Core/Math/Source/Scale.cpp
     Core/Math/Source/Trans.cpp
+    Core/Math/Source/Transform.cpp
     Core/Math/Source/Trig.cpp
     Core/Math/Source/Util.cpp
     Core/Math/Source/Vec2.cpp
