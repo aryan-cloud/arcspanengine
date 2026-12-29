@@ -20,6 +20,7 @@ add_library(ArcspanMath STATIC
     Core/Math/Source/Rot.cpp
     Core/Math/Source/Scale.cpp
     Core/Math/Source/Trans.cpp
+    Core/Math/Source/Transform.cpp
     Core/Math/Source/Trig.cpp
     Core/Math/Source/Util.cpp
     Core/Math/Source/Vec2.cpp
@@ -32,6 +33,12 @@ add_library(ArcspanMath STATIC
 add_library(Arcspan::Math ALIAS ArcspanMath)
 target_compile_features(ArcspanMath PUBLIC cxx_std_23)
 target_include_directories(ArcspanMath PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Core/Math/Include")
+
+add_library(ArcspanScene STATIC Scene/Source/TransformHierarchy.cpp)
+add_library(Arcspan::Scene ALIAS ArcspanScene)
+target_compile_features(ArcspanScene PUBLIC cxx_std_23)
+target_include_directories(ArcspanScene PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Scene/Include")
+target_link_libraries(ArcspanScene PUBLIC Arcspan::Math)
 
 add_library(ArcspanFileSystem STATIC
     Core/FileSystem/FileSystem.cpp

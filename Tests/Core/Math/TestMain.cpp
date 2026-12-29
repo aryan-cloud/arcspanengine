@@ -37,7 +37,7 @@ int main(int argc, char* argv[])
 {
     if (argc != 2)
     {
-        std::fprintf(stderr, "Usage: ArcspanMathTests <case-name>\n");
+        std::fprintf(stderr, "Usage: %s <case-name>\n", argv[0]);
         return EXIT_FAILURE;
     }
 
@@ -48,7 +48,7 @@ int main(int argc, char* argv[])
     }
     if (test == nullptr)
     {
-        std::fprintf(stderr, "Unknown math test: %s\n", argv[1]);
+        std::fprintf(stderr, "Unknown test: %s\n", argv[1]);
         return EXIT_FAILURE;
     }
 

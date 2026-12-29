@@ -13,7 +13,7 @@
 | `Engine/Core/Math/Source/` | Scalar implementations and private inversion and normalization helpers |
 | `Tests/Core/Math/` | Standalone runner and individually registered CTest cases |
 
-`Vec2`, `Vec3`, and `Vec4` store float components. `Mat3` handles three-dimensional linear operations, while `Mat4` also handles homogeneous transforms. `Rot`, `Scale`, and `Trans` initialize specialized `Mat4` values. `Quat` represents rotations, composes and interpolates them, and converts to and from rotation matrices. `Vec3App` provides interpolation, `Trig` wraps scalar trig functions, and `Util` implements absolute comparisons. `Mat4Proxy` is an empty compatibility type. See the [quaternion engineering guide](Quaternion.md) for derivations and failure contracts.
+`Vec2`, `Vec3`, and `Vec4` store float components. `Mat3` handles three-dimensional linear operations, while `Mat4` also handles homogeneous transforms. `Rot`, `Scale`, and `Trans` initialize specialized `Mat4` values. `Quat` represents rotations, composes and interpolates them, and converts to and from rotation matrices. `Transform` holds local translation, rotation, and scale. `Vec3App` provides interpolation, `Trig` wraps scalar trig functions, and `Util` implements absolute comparisons. `Mat4Proxy` is an empty compatibility type. See the [quaternion engineering guide](Quaternion.md), [Transform mathematics](Transform.md), and the [Scene hierarchy guide](Scene.md).
 
 ```mermaid
 classDiagram
@@ -27,6 +27,9 @@ classDiagram
     Quat ..> Vec3 : rotates
     Quat ..> Mat4 : matrix conversion
     Quat ..> Rot : rotation adapter
+    Transform *-- Vec3 : position and scale
+    Transform *-- Quat : rotation
+    Transform ..> Mat4 : conversion and composition
     Vec2 ..> Util : component comparisons
 ```
 
@@ -52,6 +55,7 @@ The x64 sizes and alignments below are checked at compile time in the math tests
 | `Vec3` | 16 | 16 | XYZ floats followed by four bytes of padding |
 | `Vec4` | 16 | 16 | XYZW floats |
 | `Quat` | 16 | 16 | Imaginary XYZ followed by real W, with no padding |
+| `Transform` | 48 | 16 | Position Vec3, rotation Quat, and scale Vec3 |
 | `Mat3` | 64 | 16 | Sixteen float slots. The logical 3×3 uses the top-left block. |
 | `Mat4`, `Rot`, `Scale`, `Trans` | 64 | 16 | Sixteen row-major floats. Derived types add no fields. |
 | `Vec3Proxy` | 12 | 4 | Three floats |
@@ -110,6 +114,8 @@ For example, `Scale(0.01f, 0.01f, 0.01f)` has determinant near $10^{-6}$, yet it
 Output is assigned only after a complete inverse fits in finite float components. Failure leaves the destination unchanged, including when it aliases the input. `getInv()` returns the inverse or throws `std::domain_error`. `inv()` replaces the receiver on success and throws the same exception on failure with the receiver unchanged.
 
 ## 7. Transformations
+
+`Transform` provides point, vector, direction and checked normal transformations. Its matrix applies scale, rotation, then translation. `Transform::Compose(local,parent)` preserves shear by returning the full product of local and parent matrices. Checked decomposition rejects matrices outside the TRS representation and preserves the output on failure. [Transform mathematics](Transform.md)
 
 Quaternion composition follows the matrix order. `a * b` applies `a` first and `b` second, and is implemented as the reversed Hamilton product. `Quat::Nlerp` and `Quat::Slerp` use the original components in a double-precision dot product to select the shortest arc. At an exact physical half-turn, the supplied destination sign breaks the tie. `Quat::rotate()` divides the double-precision rotation correction by the quaternion's squared length to preserve accuracy for large finite vectors. See the [quaternion guide](Quaternion.md) for the formulas and numerical details.
 
@@ -187,11 +193,11 @@ cmake --build build/math --config Release
 ctest --test-dir build/math -C Release --output-on-failure
 ```
 
-Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` for the standalone test executable. The runner accepts one case name, and CMake registers each `MATH_TEST` declaration as a `Math.*` entry. The suite contains 283 math cases within 399 engine cases. Compile-time checks verify the size, alignment, component order, standard layout, and trivial copyability of `Vec2` and `Quat`.
+Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` or `ArcspanSceneTests` for the standalone test executables. The runner accepts one case name, and CMake registers the test declarations as individual `Math.*` and `Scene.*` entries. The suite contains 431 engine cases, including 296 math cases and 19 Scene cases. Compile-time checks verify the public value layouts, including the offsets in `Transform`.
 
 The numerical cases include 10,000-sample runs for `Vec2` geometry, quaternion arithmetic, quaternion rotations and quaternion interpolation. A separate 10,000-pair run checks both interpolators near physical half-turns against a double-precision midpoint reference. Regression cases cover the hemisphere sign and vector rotation at the finite float boundary. The 10,000-sample cases for well-conditioned matrices, orientations and nearly collinear inputs continue to run.
 
-Windows x64 MSVC Debug and Release each passed all 399 tests. The separately instrumented MSVC AddressSanitizer build passed all 283 math tests. The math runner executed 1,076,112 assertions per run, including 50,025 in the three quaternion precision cases. The `/W4` builds report C4324 for the intentional tail padding in `Vec3`.
+Windows x64 MSVC Debug and Release each passed all 431 tests. The separately instrumented MSVC AddressSanitizer build passed all 315 Math and Scene tests. The math runner executed 1,346,263 assertions, including 270,151 in the 13 Transform cases. The Scene runner executed 2,069,104 assertions. Both runners produced the same counts in all three configurations. The `/W4` builds report C4324 for the intentional tail padding in `Vec3`.
 
 ## 11. Future SIMD optimization
 
@@ -199,4 +205,4 @@ Use the scalar implementation as the correctness reference. An SSE backend can u
 
 ## 12. Future extensions
 
-Potential additions include a position/rotation/scale transform type, perspective and orthographic projection, LookAt view matrices, bounding volumes, frustum calculations, and skeletal animation using the quaternion APIs. Their API and renderer conventions belong in separate changes.
+Potential additions include perspective and orthographic projection, LookAt view matrices, bounding volumes, frustum calculations, and skeletal animation using the quaternion and transform APIs. Their API and renderer conventions belong in separate changes.
