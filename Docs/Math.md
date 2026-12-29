@@ -15,6 +15,8 @@
 
 `Vec2`, `Vec3`, and `Vec4` store float components. `Mat3` handles three-dimensional linear operations, while `Mat4` also handles homogeneous transforms. `Rot`, `Scale`, and `Trans` initialize specialized `Mat4` values. `Quat` represents rotations, composes and interpolates them, and converts to and from rotation matrices. `Transform` holds local translation, rotation, and scale. `Vec3App` provides interpolation, `Trig` wraps scalar trig functions, and `Util` implements absolute comparisons. `Mat4Proxy` is an empty compatibility type. See the [quaternion engineering guide](Quaternion.md), [Transform mathematics](Transform.md), and the [Scene hierarchy guide](Scene.md).
 
+Camera view and projection builders, viewport conversion, planes, rays, and frustum classification are documented in the [camera](Camera.md), [projection](Projection.md), and [frustum](Frustum.md) guides.
+
 ```mermaid
 classDiagram
     Mat4 <|-- Rot
@@ -41,7 +43,7 @@ Matrices are stored row-major. Vectors multiply on the left. For row vector $v$,
 
 Translation sits in `m12`, `m13`, and `m14`, the first three entries of the last row. The fourth component of a homogeneous vector controls translation. A point uses $w=1$ and a direction uses $w=0$. For an affine matrix with linear block $L$ and translation row $t$, the output is $(vL+wt,w)$.
 
-Cross products and positive rotations follow the right-hand rule in the scalar math convention. Positive quarter-turns send $+X$ to $+Y$ around $+Z$, $+Y$ to $+Z$ around $+X$, and $+Z$ to $+X$ around $+Y$. Orientation maps the local $+Z$ axis to the supplied forward direction. These conventions specify the math API. Renderer choices such as view and projection handedness, clip depth, and shader upload conventions need their own definitions.
+Cross products and positive rotations follow the right-hand rule in the scalar math convention. Positive quarter-turns send $+X$ to $+Y$ around $+Z$, $+Y$ to $+Z$ around $+X$, and $+Z$ to $+X$ around $+Y$. Orientation maps the local $+Z$ axis to the supplied forward direction. The camera and projection API uses +Z-forward left-handed view space and DirectX-style NDC depth in [0,1]. Shader matrix upload conventions remain a renderer integration decision.
 
 Rotation inputs and `getAngle()` use radians. Convert degrees with `degrees * MATH_PI_180` and radians with `radians * MATH_180_PI`.
 
@@ -193,11 +195,11 @@ cmake --build build/math --config Release
 ctest --test-dir build/math -C Release --output-on-failure
 ```
 
-Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` or `ArcspanSceneTests` for the standalone test executables. The runner accepts one case name, and CMake registers the test declarations as individual `Math.*` and `Scene.*` entries. The suite contains 431 engine cases, including 296 math cases and 19 Scene cases. Compile-time checks verify the public value layouts, including the offsets in `Transform`.
+Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` or `ArcspanSceneTests` for the standalone test executables. The runner accepts one case name, and CMake registers the test declarations as individual `Math.*` and `Scene.*` entries. The suite contains 450 engine cases, including 307 math cases and 27 Scene cases. Compile-time checks verify the public value layouts, including the offsets in `Transform`.
 
 The numerical cases include 10,000-sample runs for `Vec2` geometry, quaternion arithmetic, quaternion rotations and quaternion interpolation. A separate 10,000-pair run checks both interpolators near physical half-turns against a double-precision midpoint reference. Regression cases cover the hemisphere sign and vector rotation at the finite float boundary. The 10,000-sample cases for well-conditioned matrices, orientations and nearly collinear inputs continue to run.
 
-Windows x64 MSVC Debug and Release each passed all 431 tests. The separately instrumented MSVC AddressSanitizer build passed all 315 Math and Scene tests. The math runner executed 1,346,263 assertions, including 270,151 in the 13 Transform cases. The Scene runner executed 2,069,104 assertions. Both runners produced the same counts in all three configurations. The `/W4` builds report C4324 for the intentional tail padding in `Vec3`.
+Windows x64 MSVC Debug and Release each passed all 450 tests. The separately instrumented MSVC AddressSanitizer build passed all 334 Math and Scene tests. The math runner executed 1,536,408 assertions and the Scene runner executed 2,169,194 assertions. The `/W4` builds report C4324 for the intentional tail padding in `Vec3`.
 
 ## 11. Future SIMD optimization
 
@@ -205,4 +207,4 @@ Use the scalar implementation as the correctness reference. An SSE backend can u
 
 ## 12. Future extensions
 
-Potential additions include perspective and orthographic projection, LookAt view matrices, bounding volumes, frustum calculations, and skeletal animation using the quaternion and transform APIs. Their API and renderer conventions belong in separate changes.
+Potential additions include a broader bounding-volume library and skeletal animation using the quaternion and transform APIs. Renderer integration and SIMD implementations belong in separate changes.

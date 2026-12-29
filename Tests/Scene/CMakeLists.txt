@@ -1,4 +1,4 @@
-set(scene_test_cases TransformHierarchyTests.cpp TransformHierarchyStressTests.cpp)
+set(scene_test_cases TransformHierarchyTests.cpp TransformHierarchyStressTests.cpp CameraTests.cpp)
 
 add_executable(ArcspanSceneTests ../Core/Math/TestMain.cpp ${scene_test_cases})
 target_include_directories(ArcspanSceneTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Core/Math")

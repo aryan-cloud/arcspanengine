@@ -16,7 +16,12 @@ add_library(ArcspanMath STATIC
     Core/Math/Source/Mat3.cpp
     Core/Math/Source/Mat4.cpp
     Core/Math/Source/Mat4Proxy.cpp
+    Core/Math/Source/Frustum.cpp
+    Core/Math/Source/Plane.cpp
     Core/Math/Source/Quat.cpp
+    Core/Math/Source/Projection.cpp
+    Core/Math/Source/Ray.cpp
+    Core/Math/Source/ScreenRay.cpp
     Core/Math/Source/Rot.cpp
     Core/Math/Source/Scale.cpp
     Core/Math/Source/Trans.cpp
@@ -29,12 +34,14 @@ add_library(ArcspanMath STATIC
     Core/Math/Source/Vec3Proxy.cpp
     Core/Math/Source/Vec4.cpp
     Core/Math/Source/Vec4Proxy.cpp
+    Core/Math/Source/View.cpp
+    Core/Math/Source/Viewport.cpp
 )
 add_library(Arcspan::Math ALIAS ArcspanMath)
 target_compile_features(ArcspanMath PUBLIC cxx_std_23)
 target_include_directories(ArcspanMath PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Core/Math/Include")
 
-add_library(ArcspanScene STATIC Scene/Source/TransformHierarchy.cpp)
+add_library(ArcspanScene STATIC Scene/Source/TransformHierarchy.cpp Scene/Source/Camera.cpp)
 add_library(Arcspan::Scene ALIAS ArcspanScene)
 target_compile_features(ArcspanScene PUBLIC cxx_std_23)
 target_include_directories(ArcspanScene PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Scene/Include")

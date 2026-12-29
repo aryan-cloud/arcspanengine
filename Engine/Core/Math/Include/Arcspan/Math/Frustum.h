@@ -1,0 +1,33 @@
+#pragma once
+
+#include "Plane.h"
+#include "Projection.h"
+
+#include <array>
+#include <cstddef>
+
+namespace Arcspan::Math
+{
+    enum class Containment { Outside, Intersecting, Inside };
+    enum class FrustumPlane : std::size_t { Left, Right, Bottom, Top, Near, Far };
+
+    class Frustum final
+    {
+    public:
+        [[nodiscard]] static bool TryExtract(const Mat4& viewProjection, DepthMode mode,
+            bool infiniteFar, Frustum& out) noexcept;
+        [[nodiscard]] bool hasFarPlane() const noexcept { return _hasFarPlane; }
+        [[nodiscard]] const Plane& plane(FrustumPlane index) const noexcept { return _planes[static_cast<std::size_t>(index)]; }
+        [[nodiscard]] bool tryContainsPoint(const Vec3& point, bool& out) const noexcept;
+        [[nodiscard]] bool tryClassifySphere(const Vec3& center, float radius, Containment& out) const noexcept;
+        [[nodiscard]] bool tryClassifyAabb(const Vec3& minimum, const Vec3& maximum, Containment& out) const noexcept;
+        [[nodiscard]] bool containsPoint(const Vec3& point) const noexcept;
+        [[nodiscard]] Containment classifySphere(const Vec3& center, float radius) const noexcept;
+        [[nodiscard]] Containment classifyAabb(const Vec3& minimum, const Vec3& maximum) const noexcept;
+
+    private:
+        std::array<Plane, 6> _planes{};
+        bool _hasFarPlane = false;
+        bool _valid = false;
+    };
+}
