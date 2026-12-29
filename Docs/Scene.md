@@ -2,6 +2,8 @@
 
 [Transform mathematics](Transform.md) | [Scalar math guide](Math.md)
 
+The Scene module also provides a [camera](Camera.md). Its hierarchy synchronization copies a checked rigid world pose; it does not retain the hierarchy.
+
 ## Responsibilities and ownership
 
 <code>Arcspan::Scene::TransformHierarchy</code> owns a forest of local TRS values and cached world matrices. It uses a contiguous vector of slots with index-based links. There is no allocation per node and no dependency on the engine allocator, platform, or graphics APIs. Link <code>Arcspan::Scene</code>, which publicly links <code>Arcspan::Math</code>. Hierarchies cannot be copied or moved. Create, use, and destroy them on the single scene thread.
