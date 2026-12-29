@@ -1,7 +1,9 @@
 #include "Arcspan/Math/Quat.h"
 #include "TestSupport.h"
 
+#include <array>
 #include <limits>
+#include <numeric>
 #include <random>
 
 using namespace Arcspan::Math;
@@ -13,6 +15,42 @@ namespace
     float Sample(std::mt19937& random)
     {
         return static_cast<float>(random() >> 8) / 16777216.0f;
+    }
+
+    std::array<double, 4> Components(const Quat& q)
+    {
+        return {q.x(), q.y(), q.z(), q.w()};
+    }
+
+    Quat ReferenceMidpoint(const Quat& start, const Quat& end)
+    {
+        const auto a = Components(start);
+        const auto b = Components(end);
+        const auto length = [](const auto& q)
+        {
+            return std::hypot(std::hypot(q[0], q[1]), std::hypot(q[2], q[3]));
+        };
+        const double dot = std::inner_product(a.begin(), a.end(), b.begin(), 0.0);
+        const double sign = dot < 0.0 ? -1.0 : 1.0;
+        const double aLength = length(a), bLength = length(b);
+        // On a unit sphere, the normalized sum bisects the selected arc.
+        std::array<double, 4> midpoint{};
+        for (std::size_t i = 0; i < midpoint.size(); ++i)
+            midpoint[i] = a[i] / aLength + sign * b[i] / bLength;
+        const double midpointLength = length(midpoint);
+        return Quat(static_cast<float>(midpoint[0] / midpointLength), static_cast<float>(midpoint[1] / midpointLength),
+            static_cast<float>(midpoint[2] / midpointLength), static_cast<float>(midpoint[3] / midpointLength));
+    }
+
+    void CheckMidpoint(const Quat& start, const Quat& end)
+    {
+        const Quat expected = ReferenceMidpoint(start, end);
+        for (const auto interpolate : {&Quat::Nlerp, &Quat::Slerp})
+        {
+            const Quat midpoint = interpolate(start, end, 0.5f);
+            MATH_CHECK(midpoint.isNormalized(tolerance));
+            MATH_CHECK(midpoint.isSameRotation(expected, tolerance));
+        }
     }
 }
 
@@ -97,5 +135,32 @@ MATH_TEST(Quat_RandomizedInterpolation)
         MATH_CHECK(slerp.toMatrix().isEqual(reference, tolerance));
         MATH_CHECK(nlerp.isSameRotation(Quat::Nlerp(start, end, t), tolerance));
         MATH_CHECK(Quat::Nlerp(start, supplied, 0.5f).isSameRotation(Quat::Slerp(start, end, 0.5f), tolerance));
+    }
+}
+
+MATH_TEST(Quat_InterpolationHemispherePrecision)
+{
+    CheckMidpoint(Quat(0, 0, 1, 3), Quat(0, -2, -3, 1));
+    CheckMidpoint(Quat(0, 0, 1, 7), Quat(0, 1, -35, 5.00000048f));
+}
+
+MATH_TEST(Quat_RandomizedNearlyOrthogonalInterpolation)
+{
+    std::mt19937 random(0x68616c66u);
+    constexpr float infinity = std::numeric_limits<float>::infinity();
+    for (int sample = 0; sample < 10000; ++sample)
+    {
+        const auto component = [&random]() { return static_cast<float>(1u + (random() & 127u)); };
+        const float x = component(), y = component(), z = component(), w = component();
+        const Quat a(x, y, z, w);
+        Quat b(-y, x, -w, z); // Exactly orthogonal before the ULP perturbation.
+        const int side = sample % 3;
+        if (side != 0)
+            b.w(std::nextafter(b.w(), side == 1 ? infinity : -infinity));
+        const double dot = static_cast<double>(w) * (b.w() - z);
+        MATH_CHECK(side == 0 ? dot == 0.0 : (side == 1 ? dot > 0.0 : dot < 0.0));
+        const float aScale = std::ldexp(1.0f, static_cast<int>(random() % 201u) - 100);
+        const float bScale = std::ldexp(1.0f, static_cast<int>(random() % 201u) - 100);
+        CheckMidpoint(a * aScale, b * bScale);
     }
 }

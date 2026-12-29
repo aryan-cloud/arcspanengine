@@ -258,3 +258,31 @@ MATH_TEST(Quat_RandomizedRotations)
         CheckMatrixRoundTrip(reference, a);
     }
 }
+
+MATH_TEST(Quat_VectorRotationExtremeMagnitudes)
+{
+    const Quat halfTurn(2, 3, 0, 0);
+    MATH_CHECK(halfTurn.rotate(Vec3(0, 0, huge)).isEqual(Vec3(0, 0, -huge), 0.0f));
+    MATH_CHECK(Quat(0.1f, 0.2f, 0, 0).rotate(Vec3(0, 0, huge)).isEqual(Vec3(0, 0, -huge), 0.0f));
+    MATH_CHECK(halfTurn.rotate(Vec3(0, 0, tiny)).isEqual(Vec3(0, 0, -tiny), 0.0f));
+    MATH_CHECK(Quat(1, 0, 0, 1).rotate(Vec3(0, huge, 0)).isEqual(Vec3(0, 0, huge), 0.0f));
+    MATH_CHECK(Quat(huge, huge * 0.5f, 0, 0).rotate(Vec3(0, 0, huge)).isEqual(Vec3(0, 0, -huge), 0.0f));
+    MATH_CHECK(Quat(tiny, tiny, 0, 0).rotate(Vec3(0, 0, tiny)).isEqual(Vec3(0, 0, -tiny), 0.0f));
+    MATH_CHECK(Quat(0, 0, inf, 1).rotate(Vec3(0, 0, huge)).isEqual(Vec3(0, 0, huge), 0.0f));
+    MATH_CHECK(Quat(0, 0, 0, 0).rotate(Vec3(0, 0, huge)).isEqual(Vec3(0, 0, huge), 0.0f));
+    MATH_CHECK(Quat(0, 0, 0, 2).rotate(Vec3(0, 0, huge)).isEqual(Vec3(0, 0, huge), 0.0f));
+
+    const Quat rotation(0, 0, 1, 2); // cos = 3/5 and sin = 4/5.
+    for (const float length : {huge, 1e-35f})
+    {
+        const Vec3 rotated = rotation.rotate(Vec3(length, 0, 0));
+        MATH_CHECK(Near(rotated.x(), 0.6f * length, 0.0f, tolerance));
+        MATH_CHECK(Near(rotated.y(), 0.8f * length, 0.0f, tolerance));
+        const double magnitude = std::hypot(static_cast<double>(rotated.x()), static_cast<double>(rotated.y()));
+        MATH_CHECK(std::abs(magnitude - length) <= tolerance * static_cast<double>(length));
+    }
+
+    const Vec3 overflow = rotation.rotate(Vec3(huge, -huge, 0));
+    MATH_CHECK(std::isinf(overflow.x()) && overflow.x() > 0.0f);
+    MATH_CHECK(Near(overflow.y(), 0.2f * huge, 0.0f, tolerance));
+}

@@ -111,7 +111,7 @@ Output is assigned only after a complete inverse fits in finite float components
 
 ## 7. Transformations
 
-Quaternion composition follows the matrix order. `a * b` applies `a` first and `b` second, and is implemented as the reversed Hamilton product. `Quat::Nlerp` and `Quat::Slerp` normalize inputs and follow the shortest arc. See the [quaternion guide](Quaternion.md) for the axis-angle, composition, and interpolation formulas.
+Quaternion composition follows the matrix order. `a * b` applies `a` first and `b` second, and is implemented as the reversed Hamilton product. `Quat::Nlerp` and `Quat::Slerp` use the original components in a double-precision dot product to select the shortest arc. At an exact physical half-turn, the supplied destination sign breaks the tie. `Quat::rotate()` divides the double-precision rotation correction by the quaternion's squared length to preserve accuracy for large finite vectors. See the [quaternion guide](Quaternion.md) for the formulas and numerical details.
 
 - `Trans(tx,ty,tz)` applies a translation. `Scale(sx,sy,sz)` applies per-axis scaling. A single negative scale reflects handedness.
 - `Rot(Rot1::Z, angle)` applies a principal-axis rotation. The six `Rot3` modes select application order. For example, `Rot3::ZXY` applies Z, X, then Y, with angle arguments still in X, Y, Z order.
@@ -187,11 +187,11 @@ cmake --build build/math --config Release
 ctest --test-dir build/math -C Release --output-on-failure
 ```
 
-Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` for the standalone test executable. The runner accepts one case name, and CMake registers each `MATH_TEST` declaration as a `Math.*` entry. The suite contains 280 math cases within 396 engine cases. That includes the 262 existing math cases and 18 new cases covering `Vec2`, quaternion arithmetic, matrix conversion, rotation and interpolation. Compile-time checks verify the new types' size, alignment, component order, standard layout, and trivial copyability.
+Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` for the standalone test executable. The runner accepts one case name, and CMake registers each `MATH_TEST` declaration as a `Math.*` entry. The suite contains 283 math cases within 399 engine cases. Compile-time checks verify the size, alignment, component order, standard layout, and trivial copyability of `Vec2` and `Quat`.
 
-Four new cases each run 10,000 samples with fixed Mersenne Twister seeds and a deterministic integer-to-float mapping. They cover `Vec2` geometry, quaternion arithmetic, quaternion rotations and quaternion interpolation. The existing 10,000-sample cases for well-conditioned matrices, orientations and nearly collinear inputs continue to run.
+The numerical cases include 10,000-sample runs for `Vec2` geometry, quaternion arithmetic, quaternion rotations and quaternion interpolation. A separate 10,000-pair run checks both interpolators near physical half-turns against a double-precision midpoint reference. Regression cases cover the hemisphere sign and vector rotation at the finite float boundary. The 10,000-sample cases for well-conditioned matrices, orientations and nearly collinear inputs continue to run.
 
-Windows x64 MSVC Debug and Release each passed all 396 tests. The separately instrumented MSVC AddressSanitizer build passed all 280 math tests. The math runner executed 1,026,087 assertions per run, including 270,238 in the new cases. The `/W4` builds report C4324 for the intentional tail padding in `Vec3`.
+Windows x64 MSVC Debug and Release each passed all 399 tests. The separately instrumented MSVC AddressSanitizer build passed all 283 math tests. The math runner executed 1,076,112 assertions per run, including 50,025 in the three quaternion precision cases. The `/W4` builds report C4324 for the intentional tail padding in `Vec3`.
 
 ## 11. Future SIMD optimization
 

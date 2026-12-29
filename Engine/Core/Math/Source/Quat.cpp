@@ -22,10 +22,66 @@ namespace Arcspan::Math
             return Quat(Detail::NarrowFloat(x), Detail::NarrowFloat(y), Detail::NarrowFloat(z), Detail::NarrowFloat(w));
         }
 
-        Quat WeightedSum(const Quat& a, const Quat& b, double aWeight, double bWeight) noexcept
+        Quat Interpolate(Quat a, Quat b, double t, bool spherical) noexcept
         {
-            return FromDouble(aWeight * a.x() + bWeight * b.x(), aWeight * a.y() + bWeight * b.y(),
-                aWeight * a.z() + bWeight * b.z(), aWeight * a.w() + bWeight * b.w());
+            if (!std::isfinite(t) || t <= 0.0)
+                return a.getNorm();
+            if (t >= 1.0)
+                return b.getNorm();
+
+            double aScale = Detail::InverseLength(a.x(), a.y(), a.z(), a.w());
+            double bScale = Detail::InverseLength(b.x(), b.y(), b.z(), b.w());
+            if (aScale == 0.0)
+            {
+                a = Quat();
+                aScale = 1.0;
+            }
+            if (bScale == 0.0)
+            {
+                b = Quat();
+                bScale = 1.0;
+            }
+
+            // Inspect the raw dot product before rounding any normalized components.
+            const double dot = Dot(a, b);
+            const double cosine = std::abs(dot) * aScale * bScale;
+            if (dot < 0.0)
+                bScale = -bScale;
+
+            double aWeight = 1.0 - t;
+            double bWeight = t;
+            if (spherical && cosine < 0.9995)
+            {
+                const double angle = std::acos(std::clamp(cosine, 0.0, 1.0));
+                const double inverseSine = 1.0 / std::sin(angle);
+                aWeight = std::sin(aWeight * angle) * inverseSine;
+                bWeight = std::sin(bWeight * angle) * inverseSine;
+            }
+
+            aWeight *= aScale;
+            bWeight *= bScale;
+            const double x = aWeight * a.x() + bWeight * b.x();
+            const double y = aWeight * a.y() + bWeight * b.y();
+            const double z = aWeight * a.z() + bWeight * b.z();
+            const double w = aWeight * a.w() + bWeight * b.w();
+            const double scale = Detail::InverseLength(x, y, z, w);
+            return FromDouble(x * scale, y * scale, z * scale, w * scale);
+        }
+
+        float NarrowRotatedComponent(double value) noexcept
+        {
+            constexpr float limit = std::numeric_limits<float>::max();
+            const double magnitude = std::abs(value);
+            if (magnitude > limit)
+            {
+                // Use the IEEE float overflow midpoint. Values just above FLT_MAX
+                // can still round to FLT_MAX, including double roundoff at the boundary.
+                constexpr int halfUlpExponent = std::numeric_limits<float>::max_exponent
+                    - std::numeric_limits<float>::digits - 1;
+                if (magnitude < limit + std::ldexp(1.0, halfUlpExponent))
+                    return value < 0.0 ? -limit : limit;
+            }
+            return Detail::NarrowFloat(value);
         }
     }
 
@@ -155,17 +211,17 @@ namespace Arcspan::Math
 
     Vec3 Quat::rotate(const Vec3& vector) const noexcept
     {
-        const double scale = Detail::InverseLength(_x, _y, _z, _w);
-        if (scale == 0.0 || (_x == 0.0f && _y == 0.0f && _z == 0.0f))
+        const double squaredLength = Dot(*this, *this);
+        if (!std::isfinite(squaredLength) || (_x == 0.0f && _y == 0.0f && _z == 0.0f))
             return vector;
-        const double x = _x * scale, y = _y * scale, z = _z * scale, w = _w * scale;
+        const double x = _x, y = _y, z = _z, w = _w;
         const double vx = vector.x(), vy = vector.y(), vz = vector.z();
         const double tx = 2.0 * (y * vz - z * vy);
         const double ty = 2.0 * (z * vx - x * vz);
         const double tz = 2.0 * (x * vy - y * vx);
-        return Vec3(Detail::NarrowFloat(vx + w * tx + y * tz - z * ty),
-            Detail::NarrowFloat(vy + w * ty + z * tx - x * tz),
-            Detail::NarrowFloat(vz + w * tz + x * ty - y * tx));
+        return Vec3(NarrowRotatedComponent(vx + (w * tx + (y * tz - z * ty)) / squaredLength),
+            NarrowRotatedComponent(vy + (w * ty + (z * tx - x * tz)) / squaredLength),
+            NarrowRotatedComponent(vz + (w * tz + (x * ty - y * tx)) / squaredLength));
     }
 
     Mat4 Quat::toMatrix() const noexcept
@@ -188,38 +244,12 @@ namespace Arcspan::Math
 
     Quat Quat::Nlerp(const Quat& start, const Quat& end, float t) noexcept
     {
-        const Quat a = start.getNorm();
-        if (!std::isfinite(t) || t <= 0.0f)
-            return a;
-        Quat b = end.getNorm();
-        if (t >= 1.0f)
-            return b;
-        if (Dot(a, b) < 0.0)
-            b = -b;
-        return WeightedSum(a, b, 1.0 - t, t).getNorm();
+        return Interpolate(start, end, t, false);
     }
 
     Quat Quat::Slerp(const Quat& start, const Quat& end, float t) noexcept
     {
-        const Quat a = start.getNorm();
-        if (!std::isfinite(t) || t <= 0.0f)
-            return a;
-        Quat b = end.getNorm();
-        if (t >= 1.0f)
-            return b;
-        double cosine = Dot(a, b);
-        if (cosine < 0.0)
-        {
-            b = -b;
-            cosine = -cosine;
-        }
-        if (cosine >= 0.9995)
-            return WeightedSum(a, b, 1.0 - t, t).getNorm();
-
-        const double angle = std::acos(std::clamp(cosine, 0.0, 1.0));
-        const double inverseSine = 1.0 / std::sin(angle);
-        return WeightedSum(a, b, std::sin((1.0 - t) * angle) * inverseSine,
-            std::sin(t * angle) * inverseSine).getNorm();
+        return Interpolate(start, end, t, true);
     }
 
     bool Quat::isIdentity(float epsilon) const noexcept { return isSameRotation(Quat(), epsilon); }

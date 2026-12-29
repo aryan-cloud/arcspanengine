@@ -52,11 +52,13 @@ Conjugation is $q^*=(-\mathbf{u},w)$. For an arbitrary finite nonzero quaternion
 
 <code>tryInverse(out)</code> uses a double squared magnitude and rejects zero, non-finite input and inverse components outside the finite float range. It assigns the output only after validation and supports aliasing. <code>getInv()</code> returns an inverse and <code>inv()</code> assigns it in place. Both throw <code>std::domain_error</code> on failure, and <code>inv()</code> preserves the receiver if it throws. <code>getNorm()</code> and <code>norm()</code> deliberately produce identity for zero or non-finite input in this rotation-oriented API.
 
-<code>rotate(v)</code> normalizes the quaternion internally and uses the expansion below in double precision. It returns the input vector for identity or invalid rotation input. For arbitrary quaternion algebra, compute the desired product directly and manage normalization explicitly.
+<code>rotate(v)</code> uses the original quaternion components in double precision and divides the rotation correction by the squared quaternion length. This gives the unit-quaternion rotation without separately rounding normalized axis components before multiplying by a large vector. It returns the input vector for identity or invalid rotation input.
 
 $$
-\mathbf{t}=2(\mathbf{u}\times\mathbf{v}),\qquad \mathbf{v}'=\mathbf{v}+w\mathbf{t}+\mathbf{u}\times\mathbf{t}.
+\mathbf{t}=2(\mathbf{u}\times\mathbf{v}),\qquad \mathbf{v}'=\mathbf{v}+\frac{w\mathbf{t}+\mathbf{u}\times\mathbf{t}}{q\cdot q}.
 $$
+
+For example, <code>Quat(2,3,0,0)</code> maps <code>(0,0,FLT_MAX)</code> to <code>(0,0,-FLT_MAX)</code>. The final conversion uses the float overflow midpoint, so a small overshoot that rounds back to the largest finite float remains finite. Components that round beyond the finite range become signed infinity.
 
 ## Matrix conversion
 
@@ -70,7 +72,7 @@ $$
 
 Blending quaternion components directly takes a chord through the four-dimensional unit sphere. Intermediate points generally lose unit length. Opposite signs can even cancel completely for two inputs that describe the same pose.
 
-Both interpolators normalize their inputs, use identity for invalid rotations, and flip the destination sign when its dot product with the start is negative. This chooses the shorter rotational path. An exactly zero dot product indicates a physical 180-degree separation. The two paths are equally short, and Arcspan retains the supplied destination sign to choose the path deterministically. A dot product of minus one indicates equivalent rotations with opposite quaternion signs.
+Both interpolators substitute identity for invalid rotations and determine the hemisphere from the dot product of the original components in double precision. They compute each reciprocal length once and use those factors for the normalized cosine and the blend. Rounding normalized components to float before evaluating the dot can change its sign near a physical half-turn and select the other arc. A negative dot selects the opposite destination sign for the shorter path. At an exactly zero dot product, both physical paths are 180 degrees and Arcspan retains the supplied destination sign. A normalized dot product of minus one indicates equivalent rotations with opposite quaternion signs.
 
 - <code>Quat::Nlerp</code> takes the weighted sum $(1-t)a+tb$ and normalizes it. Angular speed generally varies, although the midpoint matches the spherical midpoint along the selected arc.
 - <code>Quat::Slerp</code> uses spherical weights. For corrected dot $d$, let $\theta=\arccos(\operatorname{clamp}(d,0,1))$. The four-dimensional arc angle is $\theta$, so the physical angle traveled at time $t$ is $2t\theta$.
@@ -112,7 +114,7 @@ int main()
 
 ## Validation and future use
 
-The test suite checks principal axes, all Euler orders, noncommuting composition, the positive trace and three dominant diagonal cases, invalid matrices, and normalization and inverse failure. Interpolation regressions cover sign ambiguity, near-identical endpoints, the physical half-turn, and constant-speed samples. Fixed seeds drive 10,000 samples each for quaternion arithmetic, rotation and interpolation. Rotation and interpolation properties compare with the independent scalar <code>Rot</code> matrix implementation.
+The 16 quaternion cases check principal axes, all Euler orders, noncommuting composition, all matrix-conversion branches, inversion, and interpolation. Fixed seeds drive 10,000 samples each for quaternion arithmetic, rotation, general interpolation, and nearly orthogonal quaternion pairs. For the last group, an independent double-precision reference constructs the midpoint by bisecting the selected arc. Regressions also check vector rotation from subnormal values to <code>FLT_MAX</code>, including genuine overflow. See the [math validation summary](Math.md#10-testing-and-validation) for full build and test results.
 
 A future animation system can interpolate between keyed orientations for individual bones before composing them through a hierarchy. SLERP is useful for controlled angular motion between two poses, and NLERP is useful where slope variation is acceptable. Multi-pose blending requires its own consistent hemisphere and weighting rules. Animation, bone hierarchies and skinning belong to future work.
 
