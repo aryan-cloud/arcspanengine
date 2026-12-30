@@ -1,0 +1,61 @@
+# Math performance benchmarks
+
+`ArcspanMathBenchmarks` measures public Math and Scene operations using Google Benchmark. It establishes a repeatable scalar source baseline for later implementation comparisons and regression checks. The executable lives under `Benchmarks/Math`. `BenchmarkData.h` defines deterministic input generation, timed loops, and counters. Operation-specific translation units register cases, and `ComparisonBenchmarks.cpp` owns the external adapters and their sanity checks. Correctness tests continue to live under `Tests`.
+
+## Build and run
+
+The top-level `ARCSPAN_BUILD_BENCHMARKS` option defaults to `OFF`. With it enabled, CMake FetchContent retrieves versioned archives and checks their SHA-256 hashes. Google Benchmark is required for the executable. The two comparison libraries are independently optional and enabled by default for benchmark builds. Dependencies are scoped to the benchmark subdirectory and executable.
+
+| Dependency | Pin | CMake option |
+| --- | --- | --- |
+| [Google Benchmark](https://github.com/google/benchmark/releases/tag/v1.9.4) | `v1.9.4` | `ARCSPAN_BUILD_BENCHMARKS` |
+| [DirectXMath](https://github.com/microsoft/DirectXMath/releases/tag/oct2024) | `3.20` (`oct2024`) | `ARCSPAN_BENCHMARK_DIRECTXMATH` |
+| [GLM](https://github.com/g-truc/glm/releases/tag/1.0.1) | `1.0.1` | `ARCSPAN_BENCHMARK_GLM` |
+
+From the repository root with Visual Studio 2022 and the Windows SDK installed:
+
+```powershell
+cmake -S . -B build/math-benchmarks -G "Visual Studio 17 2022" -A x64 `
+    -DARCSPAN_BUILD_BENCHMARKS=ON -DBUILD_TESTING=OFF
+cmake --build build/math-benchmarks --config Release --target ArcspanMathBenchmarks
+
+$bench = ".\build\math-benchmarks\Benchmarks\Math\Release\ArcspanMathBenchmarks.exe"
+& $bench --check-comparisons
+& $bench --benchmark_list_tests
+& $bench
+& $bench '--benchmark_filter=^Arcspan/Vec3/Dot$' --benchmark_repetitions=5
+```
+
+To run the Arcspan suite alone, configure with `-DARCSPAN_BENCHMARK_DIRECTXMATH=OFF -DARCSPAN_BENCHMARK_GLM=OFF`. The `--check-comparisons` command uses a small non-timed fixture per operation with noncommuting rotations, translated transforms, and a well-conditioned inverse. It returns a nonzero exit code on a mismatch.
+
+Google Benchmark supports filtered console runs, repetitions, aggregate statistics, JSON, and CSV. The `Benchmarks/results` directory is ignored by Git.
+
+```powershell
+New-Item -ItemType Directory -Force Benchmarks/results | Out-Null
+& $bench '--benchmark_filter=^(Arcspan|DirectXMath|GLM)/Mat4/' `
+    --benchmark_min_time=0.25s --benchmark_repetitions=5 `
+    --benchmark_out=Benchmarks/results/matrix.json --benchmark_out_format=json
+& $bench '--benchmark_filter=^Arcspan/Batch/' `
+    --benchmark_out=Benchmarks/results/batch.csv --benchmark_out_format=csv
+```
+
+The reports include the configure-time Git revision, compiler, build configuration, target architecture, and dependency versions. Reconfigure after switching revisions, and record the physical CPU model, Release optimization flags, and any run-specific settings alongside exported results. The native CSV file has a context preamble before its `name,iterations,...` header. See the [Google Benchmark user guide](https://github.com/google/benchmark/blob/v1.9.4/docs/user_guide.md) for filters and aggregation options.
+
+## What the measurements include
+
+- Most microbenchmarks process 64 independent inputs per timed iteration. The `Time` and `CPU` columns are per pass. Compare `s/op` and `items_per_second` to read time per operation and throughput. The dependent quaternion rotation case passes each result to the next call. It estimates latency with a short chain and resets the starting vector every pass. The independent rotation case lets the CPU overlap work and writes all outputs.
+- The dataset and output storage are prepared outside the timed loop. The loop reads each input and writes a native result, with compiler barriers once per pass. Times include those loads and stores and the loop itself. The primary baseline uses normal Release optimizations, which can already emit SIMD instructions through compiler auto-vectorization.
+- The five batch workloads process contiguous arrays of 1,024, 16,384, or 65,536 elements. Their `s/element` and `items_per_second` counters normalize for batch size. The console scales the time counters to SI units such as nanoseconds. JSON and CSV store seconds, so multiply `s/op` or `s/element` by $10^9$ to obtain nanoseconds. The sphere and box fixtures mix fully visible, intersecting, and rejected objects across the frustum faces. These cases write classifications so the results can be consumed without including a compaction or sorting pass.
+- Cached view-projection reads use one warm camera. `SetPositionAndRefreshViewProjection` changes the position each call and includes pose validation, invalidation, and retrieval of the rebuilt view-projection. `ConstructFrustum` calls the checked Math constructor with precomputed poses and an off-center perspective projection. This isolates frustum construction from Camera cache refresh. Screen projection, unprojection, and both ray types use a warm pose.
+
+## Comparing libraries
+
+Each comparison starts from the same deterministic floats. The setup converts them into each library's native types before timing. Matrices and quaternions use Arcspan's application order. DirectXMath receives row matrices and uses its row-vector transform and application-order quaternion product. GLM receives transposed matrices as columns, so the adapter evaluates `B * A` for Arcspan's `A * B` and `M * v` for the transposed matrix's column-vector transform. GLM also reverses the quaternion operands to preserve application order. The homogeneous vector transform uses W = 1 and does no perspective division. These cases require no change of coordinate handedness. [DirectXMath quaternion convention](https://learn.microsoft.com/en-us/windows/win32/api/directxmath/nf-directxmath-xmquaternionmultiply)
+
+The libraries get the same Release configuration. DirectXMath uses its default SIMD implementation. GLM uses its standard native storage and compiler defaults. Arcspan's `tryInverse` performs checked, scaled inversion in double and stores floats. The DirectXMath and GLM inverses use their general native APIs on the same well-conditioned affine matrices. The comparison measures the public calls, including their different validation and numerical contracts. The normalization inputs are ordinary nonzero vectors. Edge-case handling and native type sizes can also affect the measured cost.
+
+## Extending the suite
+
+Add a named case under `Library/Type/Operation` or `Library/Batch/Operation/Size`. Generate a fixed dataset before the `benchmark::State` loop, use `Measure` for independent operations that return a value, and use the existing `RecordWork` counters for a dependent workload. Keep conversions, cache setup, and correctness checks outside the timed region unless their cost is the stated target. For a future SIMD implementation, reuse the same inputs and output contract and register it under a separate prefix, such as `ArcspanSSE`, `ArcspanAVX2`, or `ArcspanBatchSIMD`.
+
+These runs are single-threaded and repeat fixed datasets. They include the working-set effects of the tested layouts, and can shift with CPU frequency, cache pressure, thermals, or background load. Treat small differences within repeat variation as inconclusive. Use matching machine settings, workload sizes, build flags, and dependency versions for comparisons. Treat the results as a guide to profiling the frame workload, where caller code and data access patterns add costs of their own.
