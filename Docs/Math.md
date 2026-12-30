@@ -195,25 +195,71 @@ cmake --build build/math --config Release
 ctest --test-dir build/math -C Release --output-on-failure
 ```
 
-Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` or `ArcspanSceneTests` for the standalone test executables. The runner accepts one case name, and CMake registers the test declarations as individual `Math.*` and `Scene.*` entries. The suite contains 461 engine cases, including 309 Math, 36 Scene, 67 Memory and 49 FileSystem cases. Compile-time checks verify the public value layouts, including the offsets in `Transform`.
+Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` or `ArcspanSceneTests` for the standalone test executables. The runner accepts one case name, and CMake registers the test declarations as individual `Math.*` and `Scene.*` entries. Compile-time checks verify the public value layouts, including the offsets in `Transform`.
 
 The numerical cases include 10,000-sample runs for `Vec2` geometry, quaternion arithmetic, quaternion rotations and quaternion interpolation. A separate 10,000-pair run checks both interpolators near physical half-turns against a double-precision midpoint reference. Regression cases cover the hemisphere sign and vector rotation at the finite float boundary. The 10,000-sample cases for well-conditioned matrices, orientations and nearly collinear inputs continue to run.
 
-The camera precision cases use fixed seeds and independent double references. Each run exercises 10,000 projections and round trips, 10,000 frustum samples concentrated at clipping boundaries, and 10,000 screen rays. The projection and ray datasets split normal and large-world inputs, with translations up to $10^8$ in the latter group. The results below are from MSVC x64 Debug.
+### Camera and frustum precision
 
-| Maximum error | Normal | Large world |
+The camera cases retain the earlier 10,000-sample projection/round-trip run and 10,000-sample mixed ray run. On MSVC x64 Debug the maximum screen errors were 0.000142778 and 0.0000954022 pixels for normal and large translations. The corresponding maximum world round-trip errors were 0.0000335281 and 0 units. The maximum mixed-ray angular errors were 8.81823e−8 and 9.11495e−8 radians. Exact float round trips at large translations reflect the coarser world coordinate spacing.
+
+The expanded frustum run uses 120,000 points concentrated around the six clipping boundaries, with independently sampled projection type, depth mode, side, rotation and translation group. Finite depth ratios, field of view, aspect ratio, asymmetric extent and offset vary independently of the pose. The physical oracle applies the inverse quaternion in double to the representable world input, then tests the analytical local extents and depth interval. The float clip oracle narrows that local position and applies the actual rounded projection and float clip comparisons. Both oracles and the world input are identical before and after.
+
+| Frustum measure | PR head `48df92f` | Corrected |
 | --- | ---: | ---: |
-| Screen position (px) | 0.000142778 | 0.0000954022 |
-| World round trip (world units) | 0.0000335281 | 0 |
-| Ray angle (rad) | 8.81823e-8 | 9.11495e-8 |
+| Physical false negatives | 11 | 0 |
+| Float clip false negatives | 15 | 0 |
+| Physical false positives | 47,542 | 37,431 |
+| Float clip false positives | 41,274 | 31,159 |
+| Outside both references and retained | 40,127 | 30,010 |
 
-The zero large-world round-trip error means the sampled results rounded to the original public floats. Accuracy still depends on float position spacing and depth quantization. The frustum retained all points accepted by either reference. It also retained 2,714 points outside the analytical frustum, 2,547 points rejected by the float local clip test, and 2,513 points rejected by both.
+These are boundary-stress counts. The two reference volumes can disagree, so a sample retained correctly against one can count as a false positive against the other. The outside-both count measures the additional retention and fell by 25.2%. The corrected run had zero false negatives in every group. Eye magnitude is the maximum sampled absolute value in each of the three translation components.
 
-Windows x64 MSVC Debug and Release, MSVC AddressSanitizer Release, and Clang UndefinedBehaviorSanitizer Release each passed all 461 engine cases. The standard `/W4` builds reported the existing C4324 warning for the intentional tail padding in `Vec3`. The ASan configuration also emitted its debug-information advisories.
+| Projection | Eye magnitude | Samples | Before FN physical/clip | Physical FP before → after | Clip FP before → after | Outside both before → after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Centered finite | 0 | 5942 | 0/0 | 1548 → 1400 | 885 → 737 | 750 → 602 |
+| Centered finite | 10 | 6084 | 0/0 | 1950 → 1534 | 1478 → 1062 | 1380 → 964 |
+| Centered finite | 1e4 | 6036 | 0/0 | 2550 → 1724 | 2362 → 1536 | 2320 → 1494 |
+| Centered finite | 1e8 | 5922 | 0/0 | 4110 → 3362 | 4051 → 3303 | 4036 → 3288 |
+| Centered infinite | 0 | 5983 | 0/1 | 1541 → 1398 | 796 → 652 | 750 → 606 |
+| Centered infinite | 10 | 6039 | 1/2 | 1804 → 1507 | 1282 → 984 | 1224 → 926 |
+| Centered infinite | 1e4 | 5964 | 0/0 | 2175 → 1568 | 1961 → 1354 | 1926 → 1319 |
+| Centered infinite | 1e8 | 6079 | 0/0 | 3520 → 2555 | 3488 → 2523 | 3487 → 2522 |
+| Off-center finite | 0 | 6041 | 2/3 | 1672 → 1552 | 1304 → 1183 | 1134 → 1012 |
+| Off-center finite | 10 | 5954 | 0/0 | 1996 → 1713 | 1577 → 1294 | 1471 → 1188 |
+| Off-center finite | 1e4 | 6091 | 0/0 | 2526 → 1815 | 2342 → 1631 | 2300 → 1589 |
+| Off-center finite | 1e8 | 5973 | 0/0 | 4079 → 2908 | 4022 → 2851 | 4002 → 2831 |
+| Off-center infinite | 0 | 5970 | 2/2 | 1679 → 1531 | 1237 → 1089 | 1168 → 1020 |
+| Off-center infinite | 10 | 5953 | 0/1 | 1896 → 1743 | 1487 → 1333 | 1396 → 1242 |
+| Off-center infinite | 1e4 | 6044 | 0/0 | 2213 → 1686 | 2007 → 1480 | 1956 → 1429 |
+| Off-center infinite | 1e8 | 6103 | 0/0 | 3373 → 2310 | 3359 → 2296 | 3351 → 2288 |
+| Orthographic | 0 | 5972 | 2/3 | 1259 → 1080 | 863 → 683 | 778 → 598 |
+| Orthographic | 10 | 6002 | 4/3 | 1734 → 1544 | 1072 → 883 | 1010 → 820 |
+| Orthographic | 1e4 | 6000 | 0/0 | 2430 → 1839 | 2232 → 1641 | 2219 → 1628 |
+| Orthographic | 1e8 | 5848 | 0/0 | 3487 → 2662 | 3469 → 2644 | 3469 → 2644 |
 
-The Debug runner counts totaled 3,863,386 assertions across Math (1,536,484), Scene (2,321,258) and Memory (5,644). FileSystem reports case results. Six camera, projection and frustum documentation examples compiled and ran. The changed public headers compiled individually. A Debug CRT probe measured zero allocations across camera cache refreshes and 10,000 repeated query sequences. `Camera` remains 688 bytes aligned to 16.
+The orthographic ray run uses 120,000 independent samples spanning both depth modes, signed near coordinates, long depth ranges, asymmetric extents, random poses and viewport offsets. It includes extrapolated screen positions and one-ULP depth intervals. The oracle interpolates in double and rotates with quaternion products. Each origin component is checked against half of its float spacing plus the bound from the stored rotation and double arithmetic. The table reports Euclidean origin error in world units and angular error in radians. Maximum angles were identical before and after. The largest corrected origin error was 6.5950275 units in the $10^8$ eye group, where the three world-space float components can each round by up to four units.
+
+| Orthographic depth | Eye magnitude | Samples | Max origin before → after | Max angle | Origin bound failures before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Standard | 0 | 14980 | 0.0277281722 → 0.0195629085 | 4.55286949e-08 | 3392 → 0 |
+| Standard | 10 | 15166 | 0.0280730374 → 0.0239824321 | 4.54894422e-08 | 2995 → 0 |
+| Standard | 1e4 | 14896 | 0.021470505 → 0.0197194085 | 4.9254177e-08 | 922 → 0 |
+| Standard | 1e8 | 14961 | 6.5950275 → 6.5950275 | 4.78163882e-08 | 0 → 0 |
+| Reverse-Z | 0 | 15042 | 0.901382446 → 0.0160500608 | 5.18741025e-08 | 9159 → 0 |
+| Reverse-Z | 10 | 14890 | 1.23754048 → 0.0169647878 | 4.52706732e-08 | 8761 → 0 |
+| Reverse-Z | 1e4 | 14866 | 1.35899088 → 0.0151529677 | 4.83934582e-08 | 5172 → 0 |
+| Reverse-Z | 1e8 | 15199 | 6.58450343 → 6.58450343 | 4.43217639e-08 | 117 → 0 |
+
+### Build verification
+
+All 469 cases passed on Windows x64 in MSVC 19.38 Debug and Release, MSVC AddressSanitizer Release, and Clang 17 UndefinedBehaviorSanitizer Release. This includes 311 Math, 42 Scene, 67 Memory and 49 FileSystem cases. The MSVC builds report the existing Vec3 padding warning. The ASan build also reports advisories about missing debug information.
+
+All 31 Math and Scene public headers compiled independently. Seven C++ examples across the math, camera, frustum and projection guides compiled and ran. A Debug CRT allocation hook counted zero allocations across 400 dirty and 40,000 cached perspective and orthographic camera query sequences. The measured size/alignment pairs in bytes are Camera 688/16, Frustum 208/16, Plane 32/16 and Ray 32/16.
 
 ## 11. Future SIMD optimization
+
+For camera queries, measure frustum construction on a dirty cache separately from copies of a clean frustum and from repeated point or volume classification. The scalar frustum computes its bounds and outward rounding during construction, and evaluates the eye-relative error during classification. Preserve both reference volumes when evaluating changes in arithmetic order, including float clip evaluation at the boundary.
 
 Use the scalar implementation as the correctness reference. An SSE backend can use 16-byte-aligned data where the accessed bytes are actual components. Construct the fourth lane explicitly when loading `Vec3`. AVX code needs unaligned loads or a separate layout that supplies 32-byte alignment. Compare scalar and vectorized matrix multiplication in both single-operation and batched workloads. Explore batching independent transforms before introducing new layouts. Benchmark representative sizes, keep input generation outside the timed region, and check scalar/SIMD accuracy on the same inputs, including degenerate and non-finite cases. Fused multiply-add and changed reduction order may produce small rounding differences. Measure throughput, latency, and error before choosing a backend.
 

@@ -207,6 +207,24 @@ MATH_TEST(Camera_RandomizedHierarchySynchronization)
     }
 }
 
+MATH_TEST(Camera_PhysicalSideCacheInvalidation)
+{
+    using Access = Arcspan::Scene::Testing::CameraAccess;
+    Camera camera;
+    CameraProjection p;
+    p.type = ProjectionType::Orthographic;
+    p.left = -1;
+    p.right = 10000;
+    Mat4 original, updated;
+    Frustum frustum;
+    MATH_CHECK(camera.setProjection(p) && camera.tryProjection(original));
+    MATH_CHECK(camera.tryViewProjection(updated) && camera.tryFrustum(frustum));
+    p.left = std::nextafter(p.left, -2.0f);
+    MATH_CHECK(camera.setProjection(p) && camera.tryProjection(updated) && updated.isEqual(original, 0));
+    MATH_CHECK(!Access::combinedDirty(camera) && Access::frustumDirty(camera));
+    MATH_CHECK(camera.tryFrustum(frustum) && !Access::frustumDirty(camera));
+}
+
 MATH_TEST(Camera_RigidHierarchyFailuresAndCopy)
 {
     Camera camera;

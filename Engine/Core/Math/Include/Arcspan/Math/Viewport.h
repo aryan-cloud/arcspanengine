@@ -28,6 +28,8 @@ namespace Arcspan::Math
     // Use a projection produced by the builders in Projection.h.
     [[nodiscard]] bool TryProjectFromPose(const Vec3& point, const Mat4& projection, const Mat4& cameraWorld,
         const Viewport& viewport, Vec3& out) noexcept;
+    // Inverts the rounded forward coefficients. Physical depth endpoints can differ
+    // from the depths represented by the matrix, especially for Reverse-Z orthographic.
     [[nodiscard]] bool TryUnprojectFromPose(const Vec3& screen, const Mat4& projection, const Mat4& cameraWorld,
         const Viewport& viewport, Vec3& out) noexcept;
 }

@@ -69,3 +69,44 @@ MATH_TEST(FrustumPrecision_CheckedCameraConstruction)
     MATH_CHECK(frustum.containsPoint(Vec3(0, 0, shallow.farPlane)));
     MATH_CHECK(!frustum.containsPoint(Vec3(0, 0, 4000000)));
 }
+
+MATH_TEST(ScreenRayPrecision_PhysicalOrthographicDescriptor)
+{
+    const float limit = std::numeric_limits<float>::max();
+    const Viewport vp{7, 13, 128, 256, 0.5f, std::nextafter(0.5f, 1.0f)};
+    Mat4 pose;
+    MATH_CHECK(TryCameraWorld(Vec3(), Quat(), pose));
+    OrthographicDesc desc{-0.75f * limit, 0.75f * limit, -3, 7, -0.1f, 10000000, DepthMode::ReverseZ};
+    Mat4 projection;
+    MATH_CHECK(TryOrthographic(desc, projection));
+    Ray ray;
+    MATH_CHECK(TryScreenRayFromPose(Vec2(7, 13), vp, desc, pose, ray));
+    MATH_CHECK(ray.origin.isEqual(Vec3(desc.left, desc.top, desc.nearPlane), 0));
+    MATH_CHECK(TryScreenRayFromPose(Vec2(135, 269), vp, desc, pose, ray));
+    MATH_CHECK(ray.origin.isEqual(Vec3(desc.right, desc.bottom, desc.nearPlane), 0));
+    MATH_CHECK(TryScreenRayFromPose(Vec2(71, 141), vp, desc, pose, ray));
+    MATH_CHECK(ray.origin.isEqual(Vec3(0, 2, desc.nearPlane), 0) && ray.direction.isEqual(Vec3(0, 0, 1), 0));
+    const Ray saved = ray;
+    MATH_CHECK(!TryScreenRayFromPose(Vec2(limit, 141), vp, desc, pose, ray));
+    MATH_CHECK(!TryScreenRayFromPose(Vec2(71, 141), vp, desc, Mat4(), ray));
+    desc.left = desc.right;
+    MATH_CHECK(!TryScreenRayFromPose(Vec2(71, 141), vp, desc, pose, ray));
+    MATH_CHECK(ray.origin.isEqual(saved.origin, 0) && ray.direction.isEqual(saved.direction, 0));
+}
+
+MATH_TEST(FrustumPrecision_CheckedSideExtents)
+{
+    const OrthographicDesc desc{-1, 2, -1, 1, 1, 100, DepthMode::Standard};
+    Mat4 projection, pose;
+    MATH_CHECK(TryOrthographic(desc, projection) && TryCameraWorld(Vec3(1, 0, 0), Quat(), pose));
+    Frustum frustum;
+    const FrustumSideExtents sides{desc.left, desc.right, desc.bottom, desc.top};
+    MATH_CHECK(Frustum::TryFromCamera(projection, pose, desc.nearPlane, desc.farPlane, desc.depthMode, false, sides, frustum));
+    const float distance = frustum.plane(FrustumPlane::Left).distance;
+    MATH_CHECK(!Frustum::TryFromCamera(projection, pose, 1, 100, DepthMode::Standard, false,
+        {2, -1, -1, 1}, frustum));
+    MATH_CHECK(!Frustum::TryFromCamera(projection, pose, 1, 100, DepthMode::Standard, false,
+        {-1, 2, -1, std::numeric_limits<double>::infinity()}, frustum));
+    MATH_CHECK(frustum.plane(FrustumPlane::Left).distance == distance);
+    MATH_CHECK(frustum.containsPoint(Vec3(0, 0, 2)) && !frustum.containsPoint(Vec3(-0.01f, 0, 2)));
+}

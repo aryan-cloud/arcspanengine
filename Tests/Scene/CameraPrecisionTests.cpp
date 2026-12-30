@@ -180,6 +180,171 @@ namespace
     static_assert(sizeof(Camera) == 688 && alignof(Camera) == 16);
 }
 
+MATH_TEST(CameraPrecision_ReportedSideBoundary)
+{
+    Camera camera;
+    bool allRetained = true;
+    for (DepthMode mode : {DepthMode::Standard, DepthMode::ReverseZ})
+    {
+        CameraProjection p;
+        p.type = ProjectionType::Orthographic;
+        p.depthMode = mode;
+        p.left = -1; p.right = 2; p.nearPlane = 1; p.farPlane = 100;
+        const Vec3 point(0, 0, 2);
+        Mat4 projection, viewProjection;
+        Frustum frustum, extracted;
+        MATH_CHECK(camera.setPosition(Vec3(1, 0, 0)) && camera.setProjection(p));
+        MATH_CHECK(camera.tryFrustum(frustum) && camera.tryProjection(projection));
+        MATH_CHECK(camera.tryViewProjection(viewProjection) && Frustum::TryExtract(viewProjection, mode, false, extracted));
+        MATH_CHECK(PassesClip(Vec3(-1, 0, 2), projection) && extracted.containsPoint(point));
+        const bool visible = frustum.containsPoint(point);
+        const bool sphere = frustum.classifySphere(Vec3(-0.01f, 0, 2), 0.01f) != Containment::Outside;
+        const bool box = frustum.classifyAabb(Vec3(-0.02f, -0.01f, 1.99f), Vec3(0, 0.01f, 2.01f)) != Containment::Outside;
+        std::printf("%s left distance %.12g, point/sphere/box %d/%d/%d\n",
+            mode == DepthMode::Standard ? "Standard" : "Reverse-Z", frustum.plane(FrustumPlane::Left).signedDistance(point),
+            visible, sphere, box);
+        allRetained &= visible && sphere && box;
+        MATH_CHECK(!frustum.containsPoint(Vec3(-0.001f, 0, 2)));
+    }
+    MATH_CHECK(allRetained);
+}
+
+MATH_TEST(CameraPrecision_OrthographicNearRay)
+{
+    const Viewport vp{123, 47, 1024, 512, 0.5f, std::nextafter(0.5f, 1.0f)};
+    constexpr float farPlanes[] = {100, 1000, 10000, 100000, 1000000, 2000000, 10000000};
+    Camera camera;
+    bool physicalOrigins = true;
+    for (DepthMode mode : {DepthMode::Standard, DepthMode::ReverseZ})
+    for (float near : {-100.0f, -1.0f, 0.0f, 0.001f, 0.1f, 1.0f, 10.0f})
+    for (float far : farPlanes)
+    {
+        CameraProjection p;
+        p.type = ProjectionType::Orthographic;
+        p.depthMode = mode;
+        p.left = -8; p.right = 16; p.bottom = -12; p.top = 4;
+        p.nearPlane = near; p.farPlane = far;
+        MATH_CHECK(camera.setProjection(p) && camera.setPose(Vec3(), Quat()));
+        Ray ray;
+        MATH_CHECK(camera.tryRay(Vec2(635, 303), vp, ray));
+        if (near == 0.1f && mode == DepthMode::ReverseZ)
+            std::printf("Reverse-Z far %.0f, near ray Z %.12g\n", far, ray.origin.z());
+        physicalOrigins &= ray.origin.isEqual(Vec3(4, -4, near), 0);
+        for (const Vec3 eye : {Vec3(7, -19, 0), Vec3(1e8f, -1e8f, 1e8f)})
+        {
+            const Quat roll(0, 0, 1, 0);
+            MATH_CHECK(camera.setPose(eye, roll));
+            for (const Vec2 screen : {Vec2(635, 303), Vec2(123, 47), Vec2(1147, 559), Vec2(456, 215), Vec2(-133, 687)})
+            {
+                const double x = p.left + 24.0 * (static_cast<double>(screen.x()) - vp.x) / vp.width;
+                const double y = p.top - 16.0 * (static_cast<double>(screen.y()) - vp.y) / vp.height;
+                MATH_CHECK(camera.tryRay(screen, vp, ray) && ray.direction.isEqual(Vec3(0, 0, 1), 0));
+                physicalOrigins &= ray.origin.isEqual(Narrow(Widen(eye) + D3{-x, -y, near}), 0);
+            }
+        }
+        const Ray saved = ray;
+        MATH_CHECK(!camera.tryRay(Vec2(std::numeric_limits<float>::infinity(), 0), vp, ray));
+        MATH_CHECK(!camera.tryRay(Vec2(0, 0), Viewport{0, 0, 0, 1, 0, 1}, ray));
+        MATH_CHECK(ray.origin.isEqual(saved.origin, 0) && ray.direction.isEqual(saved.direction, 0));
+    }
+    MATH_CHECK(physicalOrigins);
+}
+
+MATH_TEST(CameraPrecision_AllSidePlanes)
+{
+    Camera camera;
+    constexpr ProjectionType projections[] = {ProjectionType::Orthographic, ProjectionType::PerspectiveOffCenter,
+        ProjectionType::PerspectiveOffCenterInfinite};
+    // The first rectangle is symmetric. The remaining ones include the reported narrow-to-wide ratios.
+    constexpr float horizontal[][2] = {{-2, 2}, {-1, 2}, {-0.1f, 1000}, {-0.01f, 100}, {-0.001f, 10}, {-1, 10000}};
+    for (DepthMode mode : {DepthMode::Standard, DepthMode::ReverseZ})
+    for (ProjectionType type : projections)
+    for (const auto& extent : horizontal)
+    for (float roll : {-1.0f, 1.0f})
+    for (int side = 0; side < 4; ++side)
+    {
+        CameraProjection p;
+        p.type = type; p.depthMode = mode; p.nearPlane = 1; p.farPlane = 100;
+        p.left = extent[0]; p.right = extent[1]; p.bottom = -extent[1]; p.top = -extent[0];
+        const bool ortho = type == ProjectionType::Orthographic;
+        const bool xSide = side < 2;
+        const double inward = side % 2 == 0 ? 1.0 : -1.0;
+        const double z = 2;
+        const double scale = ortho ? 1.0 : z / p.nearPlane;
+        const double edges[] = {p.left, p.right, p.bottom, p.top};
+        const double edge = edges[side];
+        const double lateral = edge * scale;
+        const double x = xSide ? lateral : (p.left + static_cast<double>(p.right)) * 0.5 * scale;
+        const double y = xSide ? (p.bottom + static_cast<double>(p.top)) * 0.5 * scale : lateral;
+        // Cancel the tested coordinate exactly. Both signs and an exact, non-identity rotation are used.
+        const Vec3 eye = Narrow({xSide ? -roll * lateral : 0, xSide ? 0 : -roll * lateral, 0});
+        const Quat pose = roll == 1 ? Quat() : Quat(0, 0, 1, 0);
+        Frustum frustum;
+        Mat4 projection;
+        MATH_CHECK(camera.setPose(eye, pose) && camera.setProjection(p));
+        MATH_CHECK(camera.tryFrustum(frustum) && frustum.hasFarPlane() == !Infinite(type));
+        MATH_CHECK(camera.tryProjection(projection));
+        const Vec3 boundary = Narrow(Widen(eye) + D3{roll * x, roll * y, z});
+        const D3 axis{xSide ? roll * inward : 0, xSide ? 0 : roll * inward, 0};
+        const D3 normal = axis + D3{0, 0, ortho ? 0 : -inward * edge / p.nearPlane};
+        const float ulp = std::nextafter(0.0f, 1.0f);
+        const Vec3 neighborInside = Narrow(Widen(boundary) + axis * ulp);
+        const Vec3 neighborOutside = Narrow(Widen(boundary) - axis * ulp);
+        const double step = (extent[1] - static_cast<double>(extent[0])) * scale * 4e-6;
+        MATH_CHECK(frustum.containsPoint(boundary) && frustum.containsPoint(neighborInside));
+        const auto actualOutside = Rotate(Widen(neighborOutside) - Widen(eye), pose, true);
+        if (PassesClip(Narrow(actualOutside), projection))
+            MATH_CHECK(frustum.containsPoint(neighborOutside));
+        MATH_CHECK(!frustum.containsPoint(Narrow(Widen(boundary) - axis * step)));
+
+        const D3 point = Widen(boundary);
+        const Vec3 center = Narrow(point - normal * (0.01 / normal.length()));
+        const double separation = (point - Widen(center)).dot(normal) / normal.length();
+        const float radius = std::nextafter(static_cast<float>(separation), 1.0f);
+        MATH_CHECK(frustum.classifySphere(center, radius) != Containment::Outside);
+        const D3 padding = {normal.x < 0 ? 0.01 : -0.01, normal.y < 0 ? 0.01 : -0.01,
+            normal.z < 0 ? 0.01 : -0.01};
+        const D3 lo{std::min(0.0, padding.x), std::min(0.0, padding.y), std::min(0.0, padding.z)};
+        const D3 hi{std::max(0.0, padding.x), std::max(0.0, padding.y), std::max(0.0, padding.z)};
+        MATH_CHECK(frustum.classifyAabb(Narrow(point + lo), Narrow(point + hi)) != Containment::Outside);
+        const D3 away = axis * (step + 1.0);
+        MATH_CHECK(frustum.classifySphere(Narrow(Widen(center) - away), radius) == Containment::Outside);
+        MATH_CHECK(frustum.classifyAabb(Narrow(point + lo - away), Narrow(point + hi - away)) == Containment::Outside);
+    }
+}
+
+MATH_TEST(CameraPrecision_OrthographicUnprojectContract)
+{
+    Camera camera;
+    CameraProjection p;
+    p.type = ProjectionType::Orthographic;
+    p.nearPlane = 0.1f;
+    p.farPlane = 10000000;
+    const Viewport vp{100, 200, 640, 480, 0.5f, std::nextafter(0.5f, 1.0f)};
+    for (DepthMode mode : {DepthMode::Standard, DepthMode::ReverseZ})
+    {
+        p.depthMode = mode;
+        Mat4 projection;
+        MATH_CHECK(camera.setProjection(p) && camera.tryProjection(projection));
+        for (double depth : {0.0, 1.0})
+        {
+            const Vec3 screen(420, 440, depth == 0.0 ? vp.minDepth : vp.maxDepth);
+            const float matrixZ = static_cast<float>((depth - projection.m14()) / projection.m10());
+            Vec3 unprojected, roundTrip;
+            MATH_CHECK(camera.tryUnproject(screen, vp, unprojected) && unprojected.z() == matrixZ);
+            MATH_CHECK(camera.tryProject(unprojected, vp, roundTrip) && roundTrip.isEqual(screen, 0));
+            const bool near = depth == (mode == DepthMode::Standard ? 0.0 : 1.0);
+            if (near)
+            {
+                Ray ray;
+                MATH_CHECK(camera.tryRay(Vec2(screen.x(), screen.y()), vp, ray) && ray.origin.z() == p.nearPlane);
+                std::printf("%s orthographic endpoint: unprojected Z %.12g, physical ray Z %.12g\n",
+                    mode == DepthMode::Standard ? "Standard" : "Reverse-Z", unprojected.z(), ray.origin.z());
+            }
+        }
+    }
+}
+
 MATH_TEST(CameraPrecision_RepresentableOffsetsAndCheckedQueries)
 {
     constexpr float magnitudes[] = {0, 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000};
@@ -315,29 +480,88 @@ MATH_TEST(CameraPrecision_FrustumBounds)
     }
 }
 
+namespace
+{
+    struct Samples
+    {
+        std::mt19937 engine;
+
+        double fraction() { return std::ldexp(static_cast<double>(engine()), -32); }
+        double between(double low, double high) { return low + fraction() * (high - low); }
+        int index(int size) { return static_cast<int>(fraction() * size); }
+        float logUniform(double lo, double hi) { return static_cast<float>(std::pow(10.0, between(lo, hi))); }
+
+        Vec3 eye(int group)
+        {
+            constexpr double magnitudes[] = {0, 10, 10000, 100000000};
+            const double m = magnitudes[group];
+            const float x = static_cast<float>(between(-m, m));
+            const float y = static_cast<float>(between(-m, m));
+            const float z = static_cast<float>(between(-m, m));
+            return Vec3(x, y, z);
+        }
+
+        Quat rotation()
+        {
+            switch (index(4))
+            {
+            case 0: return Quat();
+            case 1: return Quat(0, 0, 1, 0);
+            default:
+                const float x = static_cast<float>(between(-3.14159, 3.14159));
+                const float y = static_cast<float>(between(-3.14159, 3.14159));
+                const float z = static_cast<float>(between(-3.14159, 3.14159));
+                return Quat(Rot3::XYZ, x, y, z);
+            }
+        }
+
+        CameraProjection projection(ProjectionType type)
+        {
+            CameraProjection p;
+            p.type = type;
+            p.depthMode = index(2) ? DepthMode::Standard : DepthMode::ReverseZ;
+            p.nearPlane = logUniform(-3, 2);
+            const bool ortho = type == ProjectionType::Orthographic;
+            if (ortho)
+                p.nearPlane *= static_cast<float>(index(3) - 1);
+            p.farPlane = p.nearPlane + (ortho ? logUniform(0, 7) : p.nearPlane * logUniform(-1, 6.9));
+            p.left = -logUniform(-1, 1.5); p.right = logUniform(-1, 1.5);
+            p.bottom = -logUniform(-1, 1.5); p.top = logUniform(-1, 1.5);
+            const float shiftX = logUniform(-2, 1) * static_cast<float>(index(3) - 1);
+            const float shiftY = logUniform(-2, 1) * static_cast<float>(index(3) - 1);
+            p.left += shiftX; p.right += shiftX; p.bottom += shiftY; p.top += shiftY;
+            p.verticalFov = static_cast<float>(between(0.2, 2.6));
+            p.aspectRatio = logUniform(-0.7, 0.7);
+            return p;
+        }
+    };
+
+    constexpr const char* types[] = {"perspective", "infinite", "off-center", "off-center infinite", "ortho"};
+    constexpr const char* magnitudes[] = {"zero", "10", "1e4", "1e8"};
+
+    struct FrustumCounts
+    {
+        unsigned samples = 0, physicalFn = 0, physicalFp = 0, clipFn = 0, clipFp = 0, outsideBoth = 0;
+    };
+}
+
 MATH_TEST(CameraPrecision_RandomFrustumBoundaries)
 {
     Camera camera;
-    std::mt19937 random(0x234au);
-    std::uniform_real_distribution<double> unit(-1, 1);
-    unsigned physicalFalseNegatives = 0, physicalFalsePositives = 0;
-    unsigned clipFalseNegatives = 0, clipFalsePositives = 0;
-    unsigned conservative = 0;
+    Samples random{std::mt19937(0x234au)};
+    FrustumCounts counts[5][4]{};
     // Sample each side and depth plane, including tight perturbations around the boundary.
-    for (int i = 0; i < 10000; ++i)
+    constexpr int sampleCount = 120000;
+    for (int i = 0; i < sampleCount; ++i)
     {
-        auto p = Config(i);
+        const int type = random.index(5);
+        const auto p = random.projection(static_cast<ProjectionType>(type));
         const bool ortho = p.type == ProjectionType::Orthographic;
         const bool infinite = Infinite(p.type);
-        const int plane = (i / 10) % (infinite ? 5 : 6);
-        p.farPlane = std::pow(10.0f, static_cast<float>(1 + (i / 60) % 5));
-        p.nearPlane = ortho ? -1.0f : 0.1f;
-        const bool translated = i % 3 != 0;
-        const Vec3 eye(translated ? static_cast<float>(unit(random) * 1e6) : 0,
-            translated ? static_cast<float>(unit(random) * 1e6) : 0, 0);
-        const Quat orientation = translated
-            ? ((i / 10) % 2 == 0 ? Quat(0, 0, 1, 0) : Quat(Rot3::XYZ, 0.34f, -0.27f, 0.61f))
-            : Quat();
+        const int plane = random.index(infinite ? 5 : 6);
+        const int group = random.index(4);
+        const Vec3 eye = random.eye(group);
+        const Quat orientation = random.rotation();
         MATH_CHECK(camera.setPose(eye, orientation) && camera.setProjection(p));
         Frustum frustum;
         Mat4 projection;
@@ -345,38 +569,53 @@ MATH_TEST(CameraPrecision_RandomFrustumBoundaries)
 
         const auto [l, r, b, t] = Rectangle(p);
         const double n = p.nearPlane, f = p.farPlane;
-        const double relativeError = (i / 30) % 2 ? 1e-5 : 0.07;
-        const double delta = unit(random) * relativeError;
-        double z = std::min(3.0, f / 2);
-        double xFraction = 0.5 + unit(random) * 0.2, yFraction = 0.5 + unit(random) * 0.2;
+        const double relativeError = random.index(4) == 0 ? 0.0 : random.logUniform(-9, -0.7);
+        const double delta = random.between(-relativeError, relativeError);
+        double z = infinite ? n * random.logUniform(0.01, 7) : n + (f - n) * random.logUniform(-4, -0.01);
+        double xFraction = random.between(0.15, 0.85), yFraction = random.between(0.15, 0.85);
         switch (plane)
         {
         case 0: xFraction = delta; break;
         case 1: xFraction = 1.0 - delta; break;
         case 2: yFraction = delta; break;
         case 3: yFraction = 1.0 - delta; break;
-        case 4: z = n + delta * std::abs(n); break;
-        case 5: z = f * (1.0 - delta); break;
+        case 4: z = n + delta * (ortho ? std::max(1.0, std::abs(n)) : n); break;
+        case 5: z = f - delta * std::min(f - n, std::abs(f)); break;
         }
         const double scale = ortho ? 1.0 : z / n;
         const D3 local{(l + xFraction * (r - l)) * scale, (b + yFraction * (t - b)) * scale, z};
-        const Vec3 world = Narrow(Widen(eye) + Rotate(local, orientation));
-        const D3 actual = Rotate(Widen(world) - Widen(eye), orientation, true);
+        const Vec3 world = Narrow(Widen(eye) + Rotate(local, camera.orientation()));
+        const D3 actual = Rotate(Widen(world) - Widen(eye), camera.orientation(), true);
         const double viewScale = ortho ? 1.0 : actual.z / n;
         const bool analytic = actual.z >= n && (infinite || actual.z <= f) &&
             actual.x >= l * viewScale && actual.x <= r * viewScale &&
             actual.y >= b * viewScale && actual.y <= t * viewScale;
         const bool clip = PassesClip(Narrow(actual), projection);
         const bool visible = frustum.containsPoint(world);
-        physicalFalseNegatives += analytic && !visible;
-        physicalFalsePositives += !analytic && visible;
-        clipFalseNegatives += clip && !visible;
-        clipFalsePositives += !clip && visible;
-        conservative += visible && !analytic && !clip;
+        auto& row = counts[type][group];
+        ++row.samples;
+        row.physicalFn += analytic && !visible;
+        row.physicalFp += !analytic && visible;
+        row.clipFn += clip && !visible;
+        row.clipFp += !clip && visible;
+        row.outsideBoth += visible && !analytic && !clip;
     }
-    std::printf("10000 frustum boundary cases: analytical FN %u FP %u, float clip FN %u FP %u, outside both %u\n",
-        physicalFalseNegatives, physicalFalsePositives, clipFalseNegatives, clipFalsePositives, conservative);
-    MATH_CHECK(physicalFalseNegatives == 0 && clipFalseNegatives == 0);
+    FrustumCounts total;
+    for (int type = 0; type < 5; ++type)
+    for (int group = 0; group < 4; ++group)
+    {
+        const auto [samples, pfn, pfp, cfn, cfp, both] = counts[type][group];
+        std::printf("%-20s %4s: %u samples, physical FN/FP %u/%u, clip FN/FP %u/%u, outside both %u\n",
+            types[type], magnitudes[group], samples, pfn, pfp, cfn, cfp, both);
+        total.physicalFn += pfn;
+        total.physicalFp += pfp;
+        total.clipFn += cfn;
+        total.clipFp += cfp;
+        total.outsideBoth += both;
+    }
+    std::printf("%d samples: physical FN/FP %u/%u, clip FN/FP %u/%u, outside both %u\n",
+        sampleCount, total.physicalFn, total.physicalFp, total.clipFn, total.clipFp, total.outsideBoth);
+    MATH_CHECK(total.physicalFn == 0 && total.clipFn == 0);
 }
 
 MATH_TEST(CameraPrecision_RandomRays)
@@ -405,7 +644,9 @@ MATH_TEST(CameraPrecision_RandomRays)
         Ray ray, mathRay;
         MATH_CHECK(camera.tryRay(screen, vp, ray));
         MATH_CHECK(TryScreenRayFromPose(screen, vp, inverse, world, ortho, p.depthMode, mathRay));
-        MATH_CHECK(ray.origin.isEqual(mathRay.origin, 0) && ray.direction.isEqual(mathRay.direction, 0));
+        MATH_CHECK(ray.direction.isEqual(mathRay.direction, 0));
+        if (!ortho)
+            MATH_CHECK(ray.origin.isEqual(mathRay.origin, 0));
         const D3 actual = Widen(ray.direction);
         const double error = std::atan2(actual.cross(expected).length(), actual.dot(expected));
         maxAngle[large] = std::max(maxAngle[large], error);
@@ -420,4 +661,68 @@ MATH_TEST(CameraPrecision_RandomRays)
             MATH_CHECK(ray.origin.isEqual(eye, 0));
     }
     std::printf("10000 rays: max angle %.9g / %.9g radians (normal / large)\n", maxAngle[0], maxAngle[1]);
+}
+
+MATH_TEST(CameraPrecision_RandomOrthographicOrigins)
+{
+    constexpr int sampleCount = 120000;
+    struct Errors { double origin = 0, angle = 0; unsigned samples = 0, failures = 0; };
+    Errors errors[2][4]{};
+    Samples random{std::mt19937(0x81f333u)};
+    constexpr double floatUnit = std::numeric_limits<float>::epsilon() / 2.0;
+    constexpr double doubleUnit = std::numeric_limits<double>::epsilon() / 2.0;
+    Camera camera;
+    for (int i = 0; i < sampleCount; ++i)
+    {
+        const int group = random.index(4);
+        const Vec3 eye = random.eye(group);
+        const Quat rotation = random.rotation();
+        auto p = random.projection(ProjectionType::Orthographic);
+        const float extent = random.logUniform(-1, 4);
+        p.left *= extent; p.right *= extent; p.bottom *= extent; p.top *= extent;
+        const float depth = static_cast<float>(random.between(0, 0.75));
+        const float depthEnd = random.index(2) ? std::nextafter(depth, 1.0f)
+            : static_cast<float>(random.between(depth + 0.05, 1));
+        const Viewport vp{static_cast<float>(random.between(-300, 300)), static_cast<float>(random.between(-300, 300)),
+            random.logUniform(0, 4), random.logUniform(0, 4), depth, depthEnd};
+        const float sx = static_cast<float>(vp.x + vp.width * random.between(-0.5, 1.5));
+        const float sy = static_cast<float>(vp.y + vp.height * random.between(-0.5, 1.5));
+        MATH_CHECK(camera.setPose(eye, rotation) && camera.setProjection(p));
+        Ray ray;
+        MATH_CHECK(camera.tryRay(Vec2(sx, sy), vp, ray));
+        const double u = (static_cast<double>(sx) - vp.x) / vp.width;
+        const double v = (static_cast<double>(sy) - vp.y) / vp.height;
+        const double x = (1 - u) * p.left + u * p.right;
+        const double y = (1 - v) * p.top + v * p.bottom;
+        const Quat orientation = camera.orientation();
+        const D3 a = Rotate({x, 0, 0}, orientation), b = Rotate({0, y, 0}, orientation);
+        const D3 forward = Rotate({0, 0, 1}, orientation), c = forward * p.nearPlane;
+        const D3 expected = Widen(eye) + a + b + c;
+        const D3 actual = Widen(ray.origin), direction = Widen(ray.direction);
+        const auto fits = [&](float stored, double value, double sum, double position) {
+            const double rotationRounding = floatUnit * sum;
+            const double evaluation = 32.0 * doubleUnit * (std::abs(position) + std::abs(x) + std::abs(y) +
+                std::abs(p.nearPlane) + std::abs(p.left) + std::abs(p.right) + std::abs(p.bottom) + std::abs(p.top));
+            return std::abs(stored - value) <= 0.5 * Spacing(stored) + rotationRounding + evaluation;
+        };
+        const double angle = std::atan2(direction.cross(forward).length(), direction.dot(forward));
+        auto& row = errors[p.depthMode == DepthMode::ReverseZ][group];
+        ++row.samples;
+        row.origin = std::max(row.origin, (actual - expected).length());
+        row.angle = std::max(row.angle, angle);
+        row.failures += !fits(ray.origin.x(), expected.x, std::abs(a.x) + std::abs(b.x) + std::abs(c.x), eye.x()) ||
+            !fits(ray.origin.y(), expected.y, std::abs(a.y) + std::abs(b.y) + std::abs(c.y), eye.y()) ||
+            !fits(ray.origin.z(), expected.z, std::abs(a.z) + std::abs(b.z) + std::abs(c.z), eye.z());
+        MATH_CHECK(angle < 2e-7 && std::abs(direction.length() - 1.0) <= 2 * floatUnit);
+    }
+    unsigned failures = 0;
+    for (int mode = 0; mode < 2; ++mode)
+    for (int group = 0; group < 4; ++group)
+    {
+        const auto [origin, angle, samples, invalid] = errors[mode][group];
+        std::printf("%-9s %4s: %u samples, max origin %.9g units, max angle %.9g rad, origin bound failures %u\n",
+            mode == 0 ? "Standard" : "Reverse-Z", magnitudes[group], samples, origin, angle, invalid);
+        failures += invalid;
+    }
+    MATH_CHECK(failures == 0);
 }

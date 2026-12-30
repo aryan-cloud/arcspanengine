@@ -30,6 +30,13 @@ namespace Arcspan::Math
                 Detail::TryNarrow({direction.x / length, direction.y / length, direction.z / length}, unit) &&
                 Ray::TryCreate(start, unit, out);
         }
+
+        bool MakeOrthographicRay(const Coordinates& local, const Mat4& cameraWorld, Ray& out) noexcept
+        {
+            const auto [x, y, z] = Detail::Eye(cameraWorld);
+            const auto [dx, dy, dz] = Detail::RotateToWorld(local, cameraWorld);
+            return MakeRay({x + dx, y + dy, z + dz}, {cameraWorld.m8(), cameraWorld.m9(), cameraWorld.m10()}, out);
+        }
     }
 
     bool TryScreenRay(const Vec2& screen, const Viewport& viewport, const Mat4& inverseViewProjection,
@@ -67,17 +74,25 @@ namespace Arcspan::Math
         if (!Detail::TryHomogeneous(ndc, inverseProjection, local))
             return false;
 
-        const auto [x, y, z] = Detail::Eye(cameraWorld);
-        if (!orthographic)
-        {
-            const double length = std::hypot(local.x, local.y, local.z);
-            if (!(length > 0.0) || !std::isfinite(length))
-                return false;
-            const Coordinates direction{local.x / length, local.y / length, local.z / length};
-            return MakeRay({x, y, z}, Detail::RotateToWorld(direction, cameraWorld), out);
-        }
+        if (orthographic)
+            return MakeOrthographicRay(local, cameraWorld, out);
+        const double length = std::hypot(local.x, local.y, local.z);
+        if (!(length > 0.0) || !std::isfinite(length))
+            return false;
+        const Coordinates direction{local.x / length, local.y / length, local.z / length};
+        return MakeRay(Detail::Eye(cameraWorld), Detail::RotateToWorld(direction, cameraWorld), out);
+    }
 
-        const auto [dx, dy, dz] = Detail::RotateToWorld(local, cameraWorld);
-        return MakeRay({x + dx, y + dy, z + dz}, {cameraWorld.m8(), cameraWorld.m9(), cameraWorld.m10()}, out);
+    bool TryScreenRayFromPose(const Vec2& screen, const Viewport& viewport,
+        const OrthographicDesc& projection, const Mat4& cameraWorld, Ray& out) noexcept
+    {
+        if (!ValidInput(screen, viewport, projection.depthMode) || !Detail::ValidOrthographic(projection) ||
+            !Detail::ValidCameraWorld(cameraWorld))
+            return false;
+        const double u = (static_cast<double>(screen.x()) - viewport.x) / viewport.width;
+        const double v = (static_cast<double>(screen.y()) - viewport.y) / viewport.height;
+        return MakeOrthographicRay({std::lerp(static_cast<double>(projection.left), static_cast<double>(projection.right), u),
+            std::lerp(static_cast<double>(projection.top), static_cast<double>(projection.bottom), v),
+            projection.nearPlane}, cameraWorld, out);
     }
 }

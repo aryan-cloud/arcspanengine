@@ -2,6 +2,8 @@
 
 #include "Arcspan/Math/Viewport.h"
 
+namespace Arcspan::Math { struct OrthographicDesc; }
+
 namespace Arcspan::Math::Detail
 {
     struct Coordinates
@@ -34,6 +36,7 @@ namespace Arcspan::Math::Detail
     }
 
     bool ValidProjection(const Mat4& projection) noexcept;
+    bool ValidOrthographic(const OrthographicDesc& projection) noexcept;
     bool ValidCameraWorld(const Mat4& pose) noexcept;
     Coordinates ScreenToNdc(const Vec2& screen, const Viewport& viewport, double depth) noexcept;
     bool TryHomogeneous(const Coordinates& point, const Mat4& matrix, Coordinates& out) noexcept;
