@@ -17,6 +17,11 @@ namespace Arcspan::Scene
                 (q.x() != 0.0f || q.y() != 0.0f || q.z() != 0.0f || q.w() != 0.0f);
         }
 
+        OrthographicDesc OrthographicProjection(const CameraProjection& p) noexcept
+        {
+            return {p.left, p.right, p.bottom, p.top, p.nearPlane, p.farPlane, p.depthMode};
+        }
+
         bool BuildProjection(const CameraProjection& p, Mat4& out) noexcept
         {
             switch (p.type)
@@ -30,7 +35,7 @@ namespace Arcspan::Scene
             case ProjectionType::PerspectiveOffCenterInfinite:
                 return TryPerspectiveOffCenterInfinite({p.left, p.right, p.bottom, p.top, p.nearPlane, p.farPlane, p.depthMode}, out);
             case ProjectionType::Orthographic:
-                return TryOrthographic({p.left, p.right, p.bottom, p.top, p.nearPlane, p.farPlane, p.depthMode}, out);
+                return TryOrthographic(OrthographicProjection(p), out);
             }
             return false;
         }
@@ -38,6 +43,27 @@ namespace Arcspan::Scene
         bool Infinite(ProjectionType type) noexcept
         {
             return type == ProjectionType::PerspectiveInfinite || type == ProjectionType::PerspectiveOffCenterInfinite;
+        }
+
+        bool CenteredPerspective(ProjectionType type) noexcept
+        {
+            return type == ProjectionType::Perspective || type == ProjectionType::PerspectiveInfinite;
+        }
+
+        FrustumSideExtents SideExtents(const CameraProjection& p) noexcept
+        {
+            if (!CenteredPerspective(p.type))
+                return {p.left, p.right, p.bottom, p.top};
+            const double top = static_cast<double>(p.nearPlane) * std::tan(static_cast<double>(p.verticalFov) * 0.5);
+            const double right = top * p.aspectRatio;
+            return {-right, right, -top, top};
+        }
+
+        bool SideInputsChanged(const CameraProjection& a, const CameraProjection& b) noexcept
+        {
+            if (CenteredPerspective(a.type))
+                return a.verticalFov != b.verticalFov || a.aspectRatio != b.aspectRatio;
+            return a.left != b.left || a.right != b.right || a.bottom != b.bottom || a.top != b.top;
         }
     }
 
@@ -114,6 +140,10 @@ namespace Arcspan::Scene
         if (matrix.isEqual(_projectionMatrix, 0.0f) && projection.type == _projection.type &&
             projection.depthMode == _projection.depthMode)
         {
+            if (_projection.nearPlane != projection.nearPlane ||
+                (!Infinite(projection.type) && _projection.farPlane != projection.farPlane) ||
+                SideInputsChanged(_projection, projection))
+                _frustumDirty = true;
             _projection = projection;
             return true;
         }
@@ -137,7 +167,7 @@ namespace Arcspan::Scene
             return false;
         CameraProjection candidate = _projection;
         candidate.aspectRatio = aspectRatio;
-        if (candidate.type != ProjectionType::Perspective && candidate.type != ProjectionType::PerspectiveInfinite)
+        if (!CenteredPerspective(candidate.type))
         {
             const double center = (static_cast<double>(candidate.left) + candidate.right) * 0.5;
             const double halfWidth = (static_cast<double>(candidate.top) - candidate.bottom) * aspectRatio * 0.5;
@@ -191,11 +221,13 @@ namespace Arcspan::Scene
 
     bool Camera::tryFrustum(Frustum& out) const noexcept
     {
-        if (!updateCombined()) return false;
+        if (!updatePose()) return false;
         if (_frustumDirty)
         {
             Frustum candidate;
-            if (!Frustum::TryExtract(_combined, _projection.depthMode, Infinite(_projection.type), candidate)) return false;
+            if (!Frustum::TryFromCamera(_projectionMatrix, _inverseView, _projection.nearPlane,
+                _projection.farPlane, _projection.depthMode, Infinite(_projection.type),
+                SideExtents(_projection), candidate)) return false;
             _frustum = candidate;
             _frustumDirty = false;
         }
@@ -205,23 +237,19 @@ namespace Arcspan::Scene
 
     bool Camera::tryProject(const Vec3& point, const Viewport& viewport, Vec3& out) const noexcept
     {
-        return updateCombined() && TryProject(point, _combined, viewport, out);
+        return updatePose() && TryProjectFromPose(point, _projectionMatrix, _inverseView, viewport, out);
     }
 
     bool Camera::tryUnproject(const Vec3& point, const Viewport& viewport, Vec3& out) const noexcept
     {
-        return updateCombined() && TryUnproject(point, _inverseCombined, viewport, out);
+        return updatePose() && TryUnprojectFromPose(point, _projectionMatrix, _inverseView, viewport, out);
     }
 
     bool Camera::tryRay(const Vec2& screen, const Viewport& viewport, Ray& out) const noexcept
     {
-        const bool orthographic = _projection.type == ProjectionType::Orthographic;
-        Ray local;
-        if (!TryScreenRay(screen, viewport, _inverseProjection, Vec3(), orthographic, _projection.depthMode, local))
-            return false;
-        const Vec3 origin = orthographic
-            ? Transform(_position, _orientation, Vec3(1, 1, 1)).transformPoint(local.origin)
-            : _position;
-        return Ray::TryCreate(origin, _orientation.rotate(local.direction), out);
+        if (!updatePose()) return false;
+        if (_projection.type == ProjectionType::Orthographic)
+            return TryScreenRayFromPose(screen, viewport, OrthographicProjection(_projection), _inverseView, out);
+        return TryScreenRayFromPose(screen, viewport, _inverseProjection, _inverseView, false, _projection.depthMode, out);
     }
 }

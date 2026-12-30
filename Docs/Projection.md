@@ -26,13 +26,36 @@ Orthographic mapping is affine. For horizontal bounds left and right, it maps X 
 
 ## Screen coordinates
 
-A `Viewport` has a top-left origin and downward-positive Y. Projection maps NDC X from [-1,1] into `[x,x+width]`, flips NDC Y into `[y,y+height]`, and maps NDC Z into `[minDepth,maxDepth]`. Unprojection reverses these operations and applies the inverse view-projection matrix. Both use double intermediates and require a finite nonzero homogeneous W whose magnitude exceeds a roundoff estimate based on its contributing terms.
+A `Viewport` has a top-left origin and downward-positive Y. Projection maps NDC X from [-1,1] into `[x,x+width]`, flips NDC Y into `[y,y+height]`, and maps NDC Z into `[minDepth,maxDepth]`. The matrix-based unprojection reverses these operations and applies the inverse view-projection matrix. The homogeneous transform uses double intermediates and checks W against a roundoff estimate based on the contributing terms.
 
 `Viewport` has six floats and occupies 24 bytes aligned to 4 on the checked x64 builds. It requires positive dimensions and an ordered depth interval within [0,1]. Conversion performs a fixed number of scalar operations.
 
 Projection is separate from visibility. Finite points behind the camera and points outside the viewport or frustum can produce screen coordinates without clamping. Invalid viewports, unusable W, non-finite inputs and unrepresentable results fail without modifying output.
 
-Perspective rays start at the camera position. Orthographic rays start at the screen location on the near plane. A middle-depth sample determines direction for either depth convention. Input precision, float matrix coefficients, and projection conditioning constrain round-trip accuracy, especially at large distances.
+### Pose-based queries
+
+`TryProjectFromPose` subtracts the camera origin before applying its rotation. `TryUnprojectFromPose` receives the **forward** projection and solves its equations in double. With perspective X/Y scales $s_x,s_y$, off-center offsets $o_x,o_y$ and depth coefficients $A,B$, division gives $z_{ndc}=A+B/z_v$. The finite view-space coordinates follow from that equation.
+
+$$
+z_v=\frac{B}{z_{ndc}-A},\qquad
+x_v=(x_{ndc}-o_x)\frac{z_v}{s_x},\qquad
+y_v=(y_{ndc}-o_y)\frac{z_v}{s_y}.
+$$
+
+Orthographic projection solves each affine component $v=(ndc-offset)/scale$. View-space results are rotated and translated in double before returning world-space floats. The infinite perspective endpoint makes $z_{ndc}-A$ zero, so the checked unprojection preserves its output and fails.
+
+`TryScreenRayFromPose` has a matrix overload that accepts the **inverse** projection and a rigid camera-world matrix from `TryCameraWorld`. Perspective rays use a finite NDC depth of 0.5 and rotate a local direction. Its orthographic branch samples NDC depth 0 for Standard or 1 for Reverse-Z and rotates local +Z.
+
+Both matrix ray APIs inherit rounding in their input coefficients. Inverse orthographic Z at the Reverse-Z near endpoint evaluates as `inverseScale + inverseOffset`. At large far-to-near ratios, independently rounding the terms can lose the physical near coordinate before either API starts. `TryUnprojectFromPose` avoids using an already-rounded inverse. Its orthographic Z still has error from the forward coefficients. With exact forward coefficients $s,o$ and changes $\delta s,\delta o$, the solved depth changes by $-(\delta o+z\delta s)/(s+\delta s)$. In Reverse-Z, $o=f/(f-n)$ can round to 1. The inverse then maps NDC 1 to zero even when the configured near coordinate is nonzero. `Camera::tryUnproject` uses this inverse to preserve its contract with `Camera::tryProject`.
+
+The `OrthographicDesc` overload of `TryScreenRayFromPose` computes the physical ray directly. For screen coordinates $(x_s,y_s)$ and viewport origin $(x_0,y_0)$ with width $w$ and height $h$, the local origin is
+
+$$
+u=\frac{x_s-x_0}{w},\qquad v=\frac{y_s-y_0}{h},\qquad
+O=(l+u(r-l),\ t-v(t-b),\ n).
+$$
+
+The viewport fractions, extent differences, interpolation, rotation and translation use double. The screen Y interpolation runs from top $t$ to bottom $b$. The world ray starts at $OR+C$ and points along the normalized rotated +Z axis. The viewport's depth bounds only need to be valid, so a one-ULP interval and either depth mode give the same physical ray. The public floats retain the rotation's stored precision and the world position's spacing. Checked calls reject non-finite inputs and world results outside finite float range while preserving output.
 
 For future DirectX 12 integration, standard depth conventionally clears depth to 1 and uses `LESS_EQUAL`. Reverse-Z conventionally clears to 0 and uses `GREATER_EQUAL`. A floating-point depth format gives the expected precision benefit. These operations belong to the future renderer.
 
@@ -52,5 +75,43 @@ int main()
         !TryUnproject(screen, inverse, viewport, world))
         return 2;
     return world.isEqual(Vec3(0, 0, 2), 1e-5f) ? 0 : 3;
+}
+```
+
+```cpp
+#include <Arcspan/Math.h>
+
+int main()
+{
+    using namespace Arcspan::Math;
+    Mat4 projection, inverse, pose;
+    const Vec3 eye(1000000, 0, 0);
+    const Viewport viewport{0, 0, 1920, 1080, 0, 1};
+    if (!TryPerspectiveInfinite(PerspectiveDesc{}, projection) || !projection.tryInverse(inverse) ||
+        !TryCameraWorld(eye, Quat(), pose))
+        return 1;
+    Vec3 screen;
+    Ray ray;
+    if (!TryProjectFromPose(Vec3(1000000, 0, 0.125f), projection, pose, viewport, screen) ||
+        !TryScreenRayFromPose(Vec2(screen.x(), screen.y()), viewport, inverse, pose, false, DepthMode::ReverseZ, ray))
+        return 2;
+    return screen.x() == 960 && screen.y() == 540 && ray.direction.isEqual(Vec3(0, 0, 1), 0) ? 0 : 3;
+}
+```
+
+```cpp
+#include <Arcspan/Math.h>
+
+int main()
+{
+    using namespace Arcspan::Math;
+    const OrthographicDesc projection{-2, 6, -3, 1, 0.1f, 10000000, DepthMode::ReverseZ};
+    const Viewport viewport{20, 30, 800, 600, 0, 1};
+    Mat4 pose;
+    Ray ray;
+    if (!TryCameraWorld(Vec3(1, 0, 0), Quat(), pose) ||
+        !TryScreenRayFromPose(Vec2(420, 330), viewport, projection, pose, ray))
+        return 1;
+    return ray.origin.isEqual(Vec3(3, -1, projection.nearPlane), 0) ? 0 : 2;
 }
 ```

@@ -1,4 +1,5 @@
 #include "Arcspan/Math/Projection.h"
+#include "CameraCoordinates.h"
 
 #include <cmath>
 #include <limits>
@@ -84,11 +85,16 @@ namespace Arcspan::Math
         return Perspective(d.left, d.right, d.bottom, d.top, d.nearPlane, 0.0, d.depthMode, true, out);
     }
 
+    bool Detail::ValidOrthographic(const OrthographicDesc& d) noexcept
+    {
+        return ValidMode(d.depthMode) && std::isfinite(d.left) && std::isfinite(d.right) &&
+            std::isfinite(d.bottom) && std::isfinite(d.top) && std::isfinite(d.nearPlane) &&
+            std::isfinite(d.farPlane) && d.left < d.right && d.bottom < d.top && d.nearPlane < d.farPlane;
+    }
+
     bool TryOrthographic(const OrthographicDesc& d, Mat4& out) noexcept
     {
-        if (!ValidMode(d.depthMode) || !std::isfinite(d.left) || !std::isfinite(d.right) ||
-            !std::isfinite(d.bottom) || !std::isfinite(d.top) || !std::isfinite(d.nearPlane) ||
-            !std::isfinite(d.farPlane) || !(d.left < d.right && d.bottom < d.top && d.nearPlane < d.farPlane))
+        if (!Detail::ValidOrthographic(d))
             return false;
         const double width = static_cast<double>(d.right) - d.left;
         const double height = static_cast<double>(d.top) - d.bottom;
