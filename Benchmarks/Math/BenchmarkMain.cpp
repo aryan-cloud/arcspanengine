@@ -14,7 +14,10 @@ int main(int argc, char** argv)
 
     benchmark::Initialize(&argc, argv);
     if (benchmark::ReportUnrecognizedArguments(argc, argv))
+    {
+        benchmark::Shutdown();
         return 1;
+    }
 
     benchmark::AddCustomContext("git_commit", ARCSPAN_BENCHMARK_REVISION);
     benchmark::AddCustomContext("compiler", ARCSPAN_BENCHMARK_COMPILER);
@@ -23,6 +26,7 @@ int main(int argc, char** argv)
     benchmark::AddCustomContext("google_benchmark", ARCSPAN_BENCHMARK_VERSION);
     benchmark::AddCustomContext("directxmath", ARCSPAN_DIRECTXMATH_VERSION);
     benchmark::AddCustomContext("glm", ARCSPAN_GLM_VERSION);
-    benchmark::RunSpecifiedBenchmarks();
+    const auto matched = benchmark::RunSpecifiedBenchmarks();
     benchmark::Shutdown();
+    return matched == 0 ? 1 : 0;
 }

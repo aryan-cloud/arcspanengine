@@ -28,24 +28,23 @@ $bench = ".\build\math-benchmarks\Benchmarks\Math\Release\ArcspanMathBenchmarks.
 
 To run the Arcspan suite alone, configure with `-DARCSPAN_BENCHMARK_DIRECTXMATH=OFF -DARCSPAN_BENCHMARK_GLM=OFF`. The `--check-comparisons` command uses a small non-timed fixture per operation with noncommuting rotations, translated transforms, and a well-conditioned inverse. It returns a nonzero exit code on a mismatch.
 
-Google Benchmark supports filtered console runs, repetitions, aggregate statistics, JSON, and CSV. The `Benchmarks/results` directory is ignored by Git.
+Google Benchmark supports filtered console runs, repetitions, aggregate statistics, JSON, and CSV. A filter that matches no registered benchmark exits with status `1`. The `Benchmarks/results` directory is ignored by Git.
 
 ```powershell
 New-Item -ItemType Directory -Force Benchmarks/results | Out-Null
 & $bench '--benchmark_filter=^(Arcspan|DirectXMath|GLM)/Mat4/' `
     --benchmark_min_time=0.25s --benchmark_repetitions=5 `
     --benchmark_out=Benchmarks/results/matrix.json --benchmark_out_format=json
-& $bench '--benchmark_filter=^Arcspan/Batch/' `
-    --benchmark_out=Benchmarks/results/batch.csv --benchmark_out_format=csv
+& $bench --benchmark_out=Benchmarks/results/full-suite.csv --benchmark_out_format=csv
 ```
 
-The reports include the configure-time Git revision, compiler, build configuration, target architecture, and dependency versions. Reconfigure after switching revisions, and record the physical CPU model, Release optimization flags, and any run-specific settings alongside exported results. The native CSV file has a context preamble before its `name,iterations,...` header. See the [Google Benchmark user guide](https://github.com/google/benchmark/blob/v1.9.4/docs/user_guide.md) for filters and aggregation options.
+The reports include the configure-time Git revision, compiler, build configuration, target architecture, and dependency versions. Reconfigure after switching revisions, and record the physical CPU model, Release optimization flags, and any run-specific settings alongside exported results. The native CSV file has a context preamble before its `name,iterations,...` header. Google Benchmark 1.9.4 derives CSV counter columns from the first reported benchmark. Every case uses `s/op` and `items_per_second` so both columns are populated in a mixed export. JSON records these counters on each successful benchmark result. See the [Google Benchmark user guide](https://github.com/google/benchmark/blob/v1.9.4/docs/user_guide.md) for filters and aggregation options.
 
 ## What the measurements include
 
 - Most microbenchmarks process 64 independent inputs per timed iteration. The `Time` and `CPU` columns are per pass. Compare `s/op` and `items_per_second` to read time per operation and throughput. The dependent quaternion rotation case passes each result to the next call. It estimates latency with a short chain and resets the starting vector every pass. The independent rotation case lets the CPU overlap work and writes all outputs.
 - The dataset and output storage are prepared outside the timed loop. The loop reads each input and writes a native result, with compiler barriers once per pass. Times include those loads and stores and the loop itself. The primary baseline uses normal Release optimizations, which can already emit SIMD instructions through compiler auto-vectorization.
-- The five batch workloads process contiguous arrays of 1,024, 16,384, or 65,536 elements. Their `s/element` and `items_per_second` counters normalize for batch size. The console scales the time counters to SI units such as nanoseconds. JSON and CSV store seconds, so multiply `s/op` or `s/element` by $10^9$ to obtain nanoseconds. The sphere and box fixtures mix fully visible, intersecting, and rejected objects across the frustum faces. These cases write classifications so the results can be consumed without including a compaction or sorting pass.
+- The five batch workloads process contiguous arrays of 1,024, 16,384, or 65,536 elements. Each processed element counts as one operation, so `s/op` measures seconds per element and `items_per_second` measures elements per second. Total operations equal timed iterations multiplied by the number of inputs per iteration. The console scales `s/op` to SI units such as nanoseconds. JSON and CSV store seconds, so multiply `s/op` by $10^9$ to obtain nanoseconds per operation or element. The sphere and box fixtures mix fully visible, intersecting, and rejected objects across the frustum faces. These cases write classifications so the results can be consumed without including a compaction or sorting pass.
 - Cached view-projection reads use one warm camera. `SetPositionAndRefreshViewProjection` changes the position each call and includes pose validation, invalidation, and retrieval of the rebuilt view-projection. `ConstructFrustum` calls the checked Math constructor with precomputed poses and an off-center perspective projection. This isolates frustum construction from Camera cache refresh. Screen projection, unprojection, and both ray types use a warm pose.
 
 ## Comparing libraries

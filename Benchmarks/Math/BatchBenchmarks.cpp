@@ -13,7 +13,7 @@ namespace Arcspan::Benchmarks
             });
             Measure(state, inputs, [](const TransformedPoint& input) {
                 return input.transform.transformPoint(input.point);
-            }, "s/element");
+            });
         }
         BENCHMARK(TransformPoints)->Name("Arcspan/Batch/TransformPoints")->ArgsProduct(batchSizes);
 
@@ -22,7 +22,7 @@ namespace Arcspan::Benchmarks
             const auto inputs = MakeInputs(static_cast<std::size_t>(state.range(0)), [](Random& random, std::size_t) {
                 return Pair<Mat4>{random.matrix(), random.matrix()};
             });
-            Measure(state, inputs, [](const auto& pair) { return pair.first * pair.second; }, "s/element");
+            Measure(state, inputs, [](const auto& pair) { return pair.first * pair.second; });
         }
         BENCHMARK(MultiplyMatrices)->Name("Arcspan/Batch/MultiplyMatrices")->ArgsProduct(batchSizes);
 
@@ -33,7 +33,7 @@ namespace Arcspan::Benchmarks
             });
             Measure(state, inputs, [](const OrientedVector& input) {
                 return input.orientation.rotate(input.vector);
-            }, "s/element");
+            });
         }
         BENCHMARK(RotateVectors)->Name("Arcspan/Batch/RotateVectors")->ArgsProduct(batchSizes);
 
@@ -45,7 +45,7 @@ namespace Arcspan::Benchmarks
             const auto inputs = MakeInputs(static_cast<std::size_t>(state.range(0)), MakeSphere);
             Measure(state, inputs, [&](const Sphere& sphere) {
                 return frustum.classifySphere(sphere.center, sphere.radius);
-            }, "s/element");
+            });
         }
         BENCHMARK(CullSpheres)->Name("Arcspan/Batch/CullSpheres")->ArgsProduct(batchSizes);
 
@@ -57,7 +57,7 @@ namespace Arcspan::Benchmarks
             const auto inputs = MakeInputs(static_cast<std::size_t>(state.range(0)), MakeBox);
             Measure(state, inputs, [&](const Box& box) {
                 return frustum.classifyAabb(box.minimum, box.maximum);
-            }, "s/element");
+            });
         }
         BENCHMARK(CullAabbs)->Name("Arcspan/Batch/CullAabbs")->ArgsProduct(batchSizes);
     }

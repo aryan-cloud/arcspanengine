@@ -78,19 +78,18 @@ namespace Arcspan::Benchmarks
         return inputs;
     }
 
-    inline void RecordWork(benchmark::State& state, std::size_t itemsPerIteration, const char* counter)
+    inline void RecordWork(benchmark::State& state, std::size_t itemsPerIteration)
     {
         const auto items = state.iterations() * static_cast<benchmark::IterationCount>(itemsPerIteration);
         state.SetItemsProcessed(items);
-        state.counters[counter] = benchmark::Counter(static_cast<double>(items),
+        state.counters["s/op"] = benchmark::Counter(static_cast<double>(items),
             benchmark::Counter::kIsRate | benchmark::Counter::kInvert);
     }
 
     // Each pass consumes independent inputs and writes a native result array.
     // Escape both buffers once per pass so iteration overhead is amortized.
     template<class Input, class Operation>
-    void Measure(benchmark::State& state, const std::vector<Input>& inputs, Operation operation,
-        const char* counter = "s/op")
+    void Measure(benchmark::State& state, const std::vector<Input>& inputs, Operation operation)
     {
         using Output = std::invoke_result_t<Operation, const Input&>;
         std::vector<Output> outputs(inputs.size());
@@ -105,7 +104,7 @@ namespace Arcspan::Benchmarks
             benchmark::DoNotOptimize(destination);
             benchmark::ClobberMemory();
         }
-        RecordWork(state, size, counter);
+        RecordWork(state, size);
     }
 
     inline constexpr Viewport viewport{32, 24, 1920, 1080, 0.1f, 0.95f};

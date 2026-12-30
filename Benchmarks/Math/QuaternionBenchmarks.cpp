@@ -38,7 +38,7 @@ namespace Arcspan::Benchmarks
                     result = source[index].rotate(result);
                 benchmark::DoNotOptimize(result);
             }
-            RecordWork(state, rotations.size(), "s/op");
+            RecordWork(state, rotations.size());
         }
         BENCHMARK(RotateVectorDependent)->Name("Arcspan/Quat/RotateVectorDependent");
 
