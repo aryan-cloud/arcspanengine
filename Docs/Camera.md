@@ -23,14 +23,23 @@ flowchart LR
     Projection --> ViewProjection
     InverseView --> InverseViewProjection
     InverseProjection --> InverseViewProjection
-    ViewProjection --> Frustum
+    InverseView --> Frustum
+    Projection --> Frustum
 ```
 
 Pose changes invalidate view-dependent caches. Projection changes calculate and validate the new projection and inverse before replacing the old state. Combined matrices and frustum are calculated lazily. Checked getters preserve output on failure. Camera updates and queries use value storage. A camera is a single-threaded value and cached state must be externally synchronized across threads.
 
-For perspective rays the camera unprojects in view space, then rotates the direction into world space. This avoids subtracting two rounded world-space points near a large camera position. Orthographic rays also transform their near-plane origin into world space, where float position precision can limit the representable result.
-
 On the checked x64 builds, `Camera` occupies 688 bytes aligned to 16. Its state includes six 64-byte matrices and a 208-byte frustum cache. `CameraProjection` occupies 40 bytes aligned to 4. These sizes include fields and padding and are not a binary serialization format. Recomputing any camera matrix or frustum takes constant time. Clean cached queries copy a value and take constant time.
+
+## CPU queries and rendering matrices
+
+For a world point $p$, eye $C$ and local-to-world rotation $R$, CPU projection evaluates $v=(p-C)R^T$, then multiplies $(v,1)$ by the projection matrix. Subtracting the eye first keeps small, representable displacements from being canceled by an independently rounded matrix translation. Rotation, homogeneous division and viewport mapping all use double intermediates. A perspective camera's eye has $w=0$ and fails projection. An orthographic camera can project its eye.
+
+Unprojection reverses the viewport mapping, solves the projection equations in view space, then evaluates $p=vR+C$ in double. The checked queries allow input/output aliasing and preserve the output on failure. Screen coordinates and the final world position still use floats. A displacement below the spacing of an input world coordinate is already lost, and depth quantization can limit perspective round trips.
+
+Perspective rays normalize a finite local sample and rotate the direction before attaching the world-space eye. Orthographic rays transform their near-plane origin in double and use the rotated +Z direction. The camera builds frustum planes from its pose and projection descriptor, using conservative bounds as described in the [frustum guide](Frustum.md).
+
+The cached combined matrices remain available for GPU rendering. A shader multiplying by a rounded float view-projection matrix can still lose precision in large scenes. Camera-relative GPU transforms, camera rebasing and other large-world rendering techniques would need separate renderer work.
 
 ## Example
 
@@ -92,4 +101,18 @@ int main()
 
 A renderer can later upload the view-projection matrix according to its shader convention. Reverse-Z requires a compatible depth buffer, clear value and comparison operation described in the projection guide. SIMD and input-driven camera controls are future work.
 
-The seeded camera round-trip test observed a maximum absolute component error of approximately `1.08e-6` over 10,000 well-conditioned samples. The seeded projection depth test observed a maximum absolute error of approximately `1.97e-7` over 10,000 samples. These measurements are from the tested Windows x64 MSVC configurations and do not bound the error of extreme inputs.
+## Large-translation regression
+
+The test projects `Vec3(eyeX, 0, 0.125f)` through a 1920×1080 viewport with an identity camera rotation. Before the fix, its X position drifted as the camera translated. The camera-relative path returns the center at all tested translations.
+
+| Eye X | Before (px) | After (px) |
+| ---: | ---: | ---: |
+| 0 | 960.000000 | 960.000000 |
+| 1,000 | 960.047607 | 960.000000 |
+| 10,000 | 959.538574 | 960.000000 |
+| 100,000 | 955.385742 | 960.000000 |
+| 1,000,000 | 1033.857422 | 960.000000 |
+
+At eye X = 1,000,000, the old matrix-only center ray was approximately `(0.298302, 0, 0.954471)`. Double intermediates improve the matrix-only result to `(0.219842, 0, 0.975535)` for this input. The pose-based result is exactly `(0, 0, 1)` because its direction comes from the local projection. The old matrix-only ray at eye Z = 10,000,000 failed after its sample rounded back to the eye. Keeping the sample in double recovers the center direction in that case.
+
+See [Math validation](Math.md#10-testing-and-validation) for the seeded projection, round-trip, frustum and ray measurements.

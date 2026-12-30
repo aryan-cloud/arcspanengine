@@ -195,11 +195,23 @@ cmake --build build/math --config Release
 ctest --test-dir build/math -C Release --output-on-failure
 ```
 
-Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` or `ArcspanSceneTests` for the standalone test executables. The runner accepts one case name, and CMake registers the test declarations as individual `Math.*` and `Scene.*` entries. The suite contains 450 engine cases, including 307 math cases and 27 Scene cases. Compile-time checks verify the public value layouts, including the offsets in `Transform`.
+Build only the library with `--target ArcspanMath`. Build `ArcspanMathTests` or `ArcspanSceneTests` for the standalone test executables. The runner accepts one case name, and CMake registers the test declarations as individual `Math.*` and `Scene.*` entries. The suite contains 461 engine cases, including 309 Math, 36 Scene, 67 Memory and 49 FileSystem cases. Compile-time checks verify the public value layouts, including the offsets in `Transform`.
 
 The numerical cases include 10,000-sample runs for `Vec2` geometry, quaternion arithmetic, quaternion rotations and quaternion interpolation. A separate 10,000-pair run checks both interpolators near physical half-turns against a double-precision midpoint reference. Regression cases cover the hemisphere sign and vector rotation at the finite float boundary. The 10,000-sample cases for well-conditioned matrices, orientations and nearly collinear inputs continue to run.
 
-Windows x64 MSVC Debug and Release each passed all 450 tests. The separately instrumented MSVC AddressSanitizer build passed all 334 Math and Scene tests. The math runner executed 1,536,408 assertions and the Scene runner executed 2,169,194 assertions. The `/W4` builds report C4324 for the intentional tail padding in `Vec3`.
+The camera precision cases use fixed seeds and independent double references. Each run exercises 10,000 projections and round trips, 10,000 frustum samples concentrated at clipping boundaries, and 10,000 screen rays. The projection and ray datasets split normal and large-world inputs, with translations up to $10^8$ in the latter group. The results below are from MSVC x64 Debug.
+
+| Maximum error | Normal | Large world |
+| --- | ---: | ---: |
+| Screen position (px) | 0.000142778 | 0.0000954022 |
+| World round trip (world units) | 0.0000335281 | 0 |
+| Ray angle (rad) | 8.81823e-8 | 9.11495e-8 |
+
+The zero large-world round-trip error means the sampled results rounded to the original public floats. Accuracy still depends on float position spacing and depth quantization. The frustum retained all points accepted by either reference. It also retained 2,714 points outside the analytical frustum, 2,547 points rejected by the float local clip test, and 2,513 points rejected by both.
+
+Windows x64 MSVC Debug and Release, MSVC AddressSanitizer Release, and Clang UndefinedBehaviorSanitizer Release each passed all 461 engine cases. The standard `/W4` builds reported the existing C4324 warning for the intentional tail padding in `Vec3`. The ASan configuration also emitted its debug-information advisories.
+
+The Debug runner counts totaled 3,863,386 assertions across Math (1,536,484), Scene (2,321,258) and Memory (5,644). FileSystem reports case results. Six camera, projection and frustum documentation examples compiled and ran. The changed public headers compiled individually. A Debug CRT probe measured zero allocations across camera cache refreshes and 10,000 repeated query sequences. `Camera` remains 688 bytes aligned to 16.
 
 ## 11. Future SIMD optimization
 
