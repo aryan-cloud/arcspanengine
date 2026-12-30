@@ -12,7 +12,7 @@ The top-level `ARCSPAN_BUILD_BENCHMARKS` option defaults to `OFF`. With it enabl
 | [DirectXMath](https://github.com/microsoft/DirectXMath/releases/tag/oct2024) | `3.20` (`oct2024`) | `ARCSPAN_BENCHMARK_DIRECTXMATH` |
 | [GLM](https://github.com/g-truc/glm/releases/tag/1.0.1) | `1.0.1` | `ARCSPAN_BENCHMARK_GLM` |
 
-From the repository root with Visual Studio 2022 and the Windows SDK installed:
+Run these commands from the repository root with Visual Studio 2022 and the Windows SDK installed.
 
 ```powershell
 cmake -S . -B build/math-benchmarks -G "Visual Studio 17 2022" -A x64 `
@@ -53,6 +53,31 @@ The reports include the configure-time Git revision, compiler, build configurati
 Each comparison starts from the same deterministic floats. The setup converts them into each library's native types before timing. Matrices and quaternions use Arcspan's application order. DirectXMath receives row matrices and uses its row-vector transform and application-order quaternion product. GLM receives transposed matrices as columns, so the adapter evaluates `B * A` for Arcspan's `A * B` and `M * v` for the transposed matrix's column-vector transform. GLM also reverses the quaternion operands to preserve application order. The homogeneous vector transform uses W = 1 and does no perspective division. These cases require no change of coordinate handedness. [DirectXMath quaternion convention](https://learn.microsoft.com/en-us/windows/win32/api/directxmath/nf-directxmath-xmquaternionmultiply)
 
 The libraries get the same Release configuration. DirectXMath uses its default SIMD implementation. GLM uses its standard native storage and compiler defaults. Arcspan's `tryInverse` performs checked, scaled inversion in double and stores floats. The DirectXMath and GLM inverses use their general native APIs on the same well-conditioned affine matrices. The comparison measures the public calls, including their different validation and numerical contracts. The normalization inputs are ordinary nonzero vectors. Edge-case handling and native type sizes can also affect the measured cost.
+
+## Initial baseline
+
+The December 30, 2026 run used an AMD Ryzen 7 5800H with 16 logical processors, Windows x64, and MSVC 19.38.33140.0. The Release build used `/O2 /Ob2 /DNDEBUG /fp:precise` with the dependency pins above. The measured implementation commit was `3cbd37d883debb4909f1d12b07901300bd91d4b1`. This is a single-host sample. Each displayed value is the median CPU time per operation or element from five randomly interleaved repetitions. Runs used a 0.25-second minimum and a 0.05-second warmup.
+
+| Comparison | Arcspan (ns/op) | DirectXMath (ns/op) | GLM (ns/op) |
+| --- | ---: | ---: | ---: |
+| Vec3 dot | 1.83 | 0.74 | 1.09 |
+| Mat4 multiply | 15.69 | 4.58 | 20.60 |
+| Mat4 inverse | 203.81 | 15.04 | 28.77 |
+
+| Arcspan workload | Median ns/op or ns/element | Million ops or elements/s |
+| --- | ---: | ---: |
+| Independent quaternion-vector rotation | 17.66 | 56.64 |
+| Dependent quaternion-vector rotation | 26.38 | 37.91 |
+| Cached camera view-projection | 8.50 | 117.63 |
+| Set position and refresh view-projection | 359.68 | 2.78 |
+| Construct frustum | 414.17 | 2.41 |
+| Transform points, 65,536 | 116.56 | 8.58 |
+| Cull spheres, 65,536 | 148.35 | 6.74 |
+| Cull AABBs, 65,536 | 156.46 | 6.39 |
+
+The checked inverse and dirty camera path are higher-cost operations to profile if they occur frequently in a frame. For scenes with large bound counts, the batch culling cases help expose the combined cost of classification and walking the data. The independent quaternion rotation case had about 15% CPU-time coefficient of variation in this run, so use repeat distributions before drawing conclusions from small changes.
+
+The default Release build completed without a dependency download. The comparison-enabled build registered and smoke-ran all 61 cases. Each external library passed seven comparison checks. The Arcspan-only build registered 47 cases. The JSON export contained all 61 smoke results, and the CSV export contained all three sphere batch sizes with time and throughput counters.
 
 ## Extending the suite
 
