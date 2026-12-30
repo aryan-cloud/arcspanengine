@@ -14,3 +14,8 @@ if(BUILD_TESTING)
     add_subdirectory(Tests/Core/Math)
     add_subdirectory(Tests/Scene)
 endif()
+
+option(ARCSPAN_BUILD_BENCHMARKS "Build the Arcspan performance benchmarks" OFF)
+if(ARCSPAN_BUILD_BENCHMARKS)
+    add_subdirectory(Benchmarks)
+endif()
