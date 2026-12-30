@@ -155,6 +155,21 @@ MATH_TEST(Camera_CacheAndFailurePreservation)
     Frustum frustum;
     MATH_CHECK(camera.tryViewProjection(matrix) && camera.tryFrustum(frustum));
     MATH_CHECK(!Access::poseDirty(camera) && !Access::combinedDirty(camera) && !Access::frustumDirty(camera));
+
+    // The physical far boundary can change even if the rounded matrices do not.
+    MATH_CHECK(camera.setDepthMode(DepthMode::Standard));
+    MATH_CHECK(camera.tryViewProjection(matrix) && camera.tryFrustum(frustum));
+    CameraProjection nearby = camera.projection();
+    nearby.farPlane = std::nextafter(nearby.farPlane, std::numeric_limits<float>::infinity());
+    MATH_CHECK(camera.setProjection(nearby));
+    MATH_CHECK(!Access::combinedDirty(camera) && Access::frustumDirty(camera));
+    MATH_CHECK(camera.tryFrustum(frustum) && !Access::frustumDirty(camera));
+    MATH_CHECK(camera.setPosition(Vec3(1, 2, 3)));
+    Vec3 screen;
+    MATH_CHECK(camera.tryProject(Vec3(1, 2, 4), Viewport{}, screen));
+    MATH_CHECK(!Access::poseDirty(camera) && Access::combinedDirty(camera));
+    MATH_CHECK(camera.tryFrustum(frustum) && !Access::frustumDirty(camera) && Access::combinedDirty(camera));
+    MATH_CHECK(camera.setPosition(Vec3()) && camera.tryViewProjection(matrix) && camera.tryFrustum(frustum));
     MATH_CHECK(camera.setPosition(Vec3()) && !Access::poseDirty(camera));
     MATH_CHECK(camera.setAspectRatio(2.0f));
     MATH_CHECK(!Access::poseDirty(camera) && Access::combinedDirty(camera) && Access::frustumDirty(camera));
