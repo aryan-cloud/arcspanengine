@@ -16,6 +16,10 @@ namespace Arcspan::Math
     public:
         [[nodiscard]] static bool TryExtract(const Mat4& viewProjection, DepthMode mode,
             bool infiniteFar, Frustum& out) noexcept;
+        // Build from a projection builder's matrix, its physical depth interval,
+        // and a rigid cameraWorld from TryCameraWorld. Preserves out on failure.
+        [[nodiscard]] static bool TryFromCamera(const Mat4& projection, const Mat4& cameraWorld,
+            float nearPlane, float farPlane, DepthMode mode, bool infiniteFar, Frustum& out) noexcept;
         [[nodiscard]] bool hasFarPlane() const noexcept { return _hasFarPlane; }
         [[nodiscard]] const Plane& plane(FrustumPlane index) const noexcept { return _planes[static_cast<std::size_t>(index)]; }
         [[nodiscard]] bool tryContainsPoint(const Vec3& point, bool& out) const noexcept;

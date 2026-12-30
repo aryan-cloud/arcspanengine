@@ -114,6 +114,9 @@ namespace Arcspan::Scene
         if (matrix.isEqual(_projectionMatrix, 0.0f) && projection.type == _projection.type &&
             projection.depthMode == _projection.depthMode)
         {
+            if (_projection.nearPlane != projection.nearPlane ||
+                (!Infinite(projection.type) && _projection.farPlane != projection.farPlane))
+                _frustumDirty = true;
             _projection = projection;
             return true;
         }
@@ -191,11 +194,12 @@ namespace Arcspan::Scene
 
     bool Camera::tryFrustum(Frustum& out) const noexcept
     {
-        if (!updateCombined()) return false;
+        if (!updatePose()) return false;
         if (_frustumDirty)
         {
             Frustum candidate;
-            if (!Frustum::TryExtract(_combined, _projection.depthMode, Infinite(_projection.type), candidate)) return false;
+            if (!Frustum::TryFromCamera(_projectionMatrix, _inverseView, _projection.nearPlane,
+                _projection.farPlane, _projection.depthMode, Infinite(_projection.type), candidate)) return false;
             _frustum = candidate;
             _frustumDirty = false;
         }
@@ -205,23 +209,18 @@ namespace Arcspan::Scene
 
     bool Camera::tryProject(const Vec3& point, const Viewport& viewport, Vec3& out) const noexcept
     {
-        return updateCombined() && TryProject(point, _combined, viewport, out);
+        return updatePose() && TryProjectFromPose(point, _projectionMatrix, _inverseView, viewport, out);
     }
 
     bool Camera::tryUnproject(const Vec3& point, const Viewport& viewport, Vec3& out) const noexcept
     {
-        return updateCombined() && TryUnproject(point, _inverseCombined, viewport, out);
+        return updatePose() && TryUnprojectFromPose(point, _projectionMatrix, _inverseView, viewport, out);
     }
 
     bool Camera::tryRay(const Vec2& screen, const Viewport& viewport, Ray& out) const noexcept
     {
         const bool orthographic = _projection.type == ProjectionType::Orthographic;
-        Ray local;
-        if (!TryScreenRay(screen, viewport, _inverseProjection, Vec3(), orthographic, _projection.depthMode, local))
-            return false;
-        const Vec3 origin = orthographic
-            ? Transform(_position, _orientation, Vec3(1, 1, 1)).transformPoint(local.origin)
-            : _position;
-        return Ray::TryCreate(origin, _orientation.rotate(local.direction), out);
+        return updatePose() && TryScreenRayFromPose(screen, viewport, _inverseProjection, _inverseView,
+            orthographic, _projection.depthMode, out);
     }
 }

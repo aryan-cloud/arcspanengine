@@ -1,4 +1,5 @@
 #include "Arcspan/Math/Frustum.h"
+#include "CameraCoordinates.h"
 
 #include <algorithm>
 #include <cmath>
@@ -22,6 +23,47 @@ namespace Arcspan::Math
             if (!(std::isfinite(d) && std::abs(d) <= std::numeric_limits<float>::max()))
                 return false;
             out = Plane{Vec3(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)), static_cast<float>(d)};
+            return true;
+        }
+
+        // Zclip = scale*z + offset. The chosen clip inequality is either Zclip >= 0
+        // or Wclip - Zclip >= 0. Its slope is in local view-depth units.
+        bool DepthBoundary(const Mat4& projection, double physical, bool near, bool upperClip,
+            double& out) noexcept
+        {
+            const double scale = projection.m10(), offset = projection.m14();
+            const double wSlope = projection.m11(), wOffset = projection.m15();
+            const double slope = upperClip ? wSlope - scale : scale;
+            const double intercept = upperClip ? wOffset - offset : offset;
+            if (near ? slope <= 0 : slope >= 0)
+                return false;
+            const double root = -intercept / slope;
+
+            // Translate half-ULP rounding of the product and final clip comparison
+            // into a depth interval. Beyond the root the bound grows with distance,
+            // so subtract its growth rate before converting it to a depth margin.
+            constexpr double unitRoundoff = std::numeric_limits<float>::epsilon() * 0.5;
+            const double growth = std::abs(scale) + (upperClip ? wSlope : 0.0);
+            const double denominator = std::abs(slope) - unitRoundoff * growth;
+            double rounded;
+            if (denominator > 0)
+            {
+                const double clipLimit = upperClip ? wSlope * root + wOffset : 0.0;
+                const double error = unitRoundoff * (std::abs(scale * root) + std::abs(clipLimit)) +
+                    std::numeric_limits<float>::denorm_min();
+                rounded = root + (near ? -error : error) / denominator;
+            }
+            else
+            {
+                // A finite standard perspective can round its depth scale to
+                // 1 + epsilon. For positive float z, scale*z is at least the
+                // next float above z. Past 4*root that step is > 2*abs(offset),
+                // so even separate float multiply/add cannot clip inside.
+                if (near || !upperClip || wSlope != 1.0 || !(root > 0.0))
+                    return false;
+                rounded = 4.0 * root;
+            }
+            out = near ? std::min(physical, rounded) : std::max(physical, rounded);
             return true;
         }
 
@@ -84,6 +126,50 @@ namespace Arcspan::Math
         {
             if (!combined(4, 2, -1) || (!infiniteFar && !depth(5))) return false;
         }
+        candidate._valid = true;
+        out = candidate;
+        return true;
+    }
+
+    bool Frustum::TryFromCamera(const Mat4& projection, const Mat4& cameraWorld,
+        float nearPlane, float farPlane, DepthMode mode, bool infiniteFar, Frustum& out) noexcept
+    {
+        if ((mode != DepthMode::Standard && mode != DepthMode::ReverseZ) ||
+            !Detail::ValidProjection(projection) || !Detail::ValidCameraWorld(cameraWorld) ||
+            !std::isfinite(nearPlane) || (!infiniteFar && (!std::isfinite(farPlane) || farPlane <= nearPlane)))
+            return false;
+        const bool perspective = projection.m11() == 1.0f;
+        if ((perspective && nearPlane <= 0) || (infiniteFar && (!perspective ||
+            projection.m10() != (mode == DepthMode::Standard ? 1.0f : 0.0f))))
+            return false;
+
+        Frustum candidate;
+        const auto store = [&](FrustumPlane index, const Detail::Coordinates& normal, double offset,
+            bool physicalDepth = false) {
+            const auto world = Detail::RotateToWorld(normal, cameraWorld);
+            if (physicalDepth)
+                offset *= std::hypot(world.x, world.y, world.z);
+            const double distance = offset - Detail::Dot(world, Detail::Eye(cameraWorld));
+            return NormalizePlane(world.x, world.y, world.z, distance,
+                candidate._planes[static_cast<std::size_t>(index)]);
+        };
+
+        const double wDepth = projection.m11(), wOffset = projection.m15();
+        if (!store(FrustumPlane::Left, {projection.m0(), 0, wDepth + projection.m8()}, wOffset + projection.m12()) ||
+            !store(FrustumPlane::Right, {-projection.m0(), 0, wDepth - projection.m8()}, wOffset - projection.m12()) ||
+            !store(FrustumPlane::Bottom, {0, projection.m5(), wDepth + projection.m9()}, wOffset + projection.m13()) ||
+            !store(FrustumPlane::Top, {0, -projection.m5(), wDepth - projection.m9()}, wOffset - projection.m13()))
+            return false;
+
+        const bool reversed = mode == DepthMode::ReverseZ;
+        double boundary;
+        if (!DepthBoundary(projection, nearPlane, true, reversed, boundary) ||
+            !store(FrustumPlane::Near, {0, 0, 1}, -boundary, true))
+            return false;
+        if (!infiniteFar && (!DepthBoundary(projection, farPlane, false, !reversed, boundary) ||
+            !store(FrustumPlane::Far, {0, 0, -1}, boundary, true)))
+            return false;
+        candidate._hasFarPlane = !infiniteFar;
         candidate._valid = true;
         out = candidate;
         return true;
