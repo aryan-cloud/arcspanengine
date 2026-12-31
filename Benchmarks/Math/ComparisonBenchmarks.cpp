@@ -22,9 +22,6 @@ namespace Arcspan::Benchmarks
             template<class T>
             static T Input(const T& value) { return value; }
 
-            static float Dot(const Vec3& a, const Vec3& b) { return a.dot(b); }
-            static Vec3 Cross(const Vec3& a, const Vec3& b) { return a.cross(b); }
-            static Vec3 Normalize(const Vec3& v) { return v.getNorm(); }
             static Mat4 MultiplyMatrices(const Mat4& a, const Mat4& b) { return a * b; }
             static Mat4 Inverse(const Mat4& matrix)
             {
@@ -33,7 +30,6 @@ namespace Arcspan::Benchmarks
                 return inverse;
             }
             static Quat MultiplyQuaternions(const Quat& a, const Quat& b) { return a * b; }
-            static Vec4 Transform(const Vec4& v, const Mat4& m) { return v * m; }
         };
 
 #ifdef ARCSPAN_BENCHMARK_DIRECTXMATH
@@ -115,23 +111,27 @@ namespace Arcspan::Benchmarks
         template<class Backend>
         void RegisterComparisons(const std::string& name)
         {
-            const auto vectors = [](Random& random) { return random.vector(); };
-            benchmark::RegisterBenchmark(name + "/Vec3/Dot", [=](benchmark::State& state) {
-                Measure(state, InputPairs<Backend>(vectors), [](const auto& pair) {
-                    return Backend::Dot(pair.first, pair.second);
+            if constexpr (!std::is_same_v<Backend, ArcspanOps>)
+            {
+                const auto vectors = [](Random& random) { return random.vector(); };
+                benchmark::RegisterBenchmark(name + "/Vec3/Dot", [=](benchmark::State& state) {
+                    Measure(state, InputPairs<Backend>(vectors), [](const auto& pair) {
+                        return Backend::Dot(pair.first, pair.second);
+                    });
                 });
-            });
-            benchmark::RegisterBenchmark(name + "/Vec3/Cross", [=](benchmark::State& state) {
-                Measure(state, InputPairs<Backend>(vectors), [](const auto& pair) {
-                    return Backend::Cross(pair.first, pair.second);
+                benchmark::RegisterBenchmark(name + "/Vec3/Cross", [=](benchmark::State& state) {
+                    Measure(state, InputPairs<Backend>(vectors), [](const auto& pair) {
+                        return Backend::Cross(pair.first, pair.second);
+                    });
                 });
-            });
-            benchmark::RegisterBenchmark(name + "/Vec3/Normalize", [](benchmark::State& state) {
-                const auto inputs = MakeInputs(microSize, [](Random& random, std::size_t) {
-                    return Backend::Input(random.vector());
+                benchmark::RegisterBenchmark(name + "/Vec3/Normalize", [](benchmark::State& state) {
+                    const auto inputs = MakeInputs(microSize, [](Random& random, std::size_t) {
+                        return Backend::Input(random.vector());
+                    });
+                    Measure(state, inputs, [](const auto& vector) { return Backend::Normalize(vector); });
                 });
-                Measure(state, inputs, [](const auto& vector) { return Backend::Normalize(vector); });
-            });
+            }
+
             benchmark::RegisterBenchmark(name + "/Mat4/Multiply", [](benchmark::State& state) {
                 Measure(state, InputPairs<Backend>([](Random& random) { return random.matrix(); }), [](const auto& pair) {
                     return Backend::MultiplyMatrices(pair.first, pair.second);
@@ -148,15 +148,19 @@ namespace Arcspan::Benchmarks
                     return Backend::MultiplyQuaternions(pair.first, pair.second);
                 });
             });
-            benchmark::RegisterBenchmark(name + "/Vec4/Transform", [](benchmark::State& state) {
-                using Vector = decltype(Backend::Input(Vec4()));
-                using Matrix = decltype(Backend::Input(Mat4()));
-                struct Input { Vector point; Matrix matrix; };
-                const auto inputs = MakeInputs(microSize, [](Random& random, std::size_t) {
-                    return Input{Backend::Input(Vec4(random.vector(), 1)), Backend::Input(random.matrix())};
+
+            if constexpr (!std::is_same_v<Backend, ArcspanOps>)
+            {
+                benchmark::RegisterBenchmark(name + "/Vec4/Transform", [](benchmark::State& state) {
+                    using Vector = decltype(Backend::Input(Vec4()));
+                    using Matrix = decltype(Backend::Input(Mat4()));
+                    struct Input { Vector point; Matrix matrix; };
+                    const auto inputs = MakeInputs(microSize, [](Random& random, std::size_t) {
+                        return Input{Backend::Input(Vec4(random.vector(), 1)), Backend::Input(random.matrix())};
+                    });
+                    Measure(state, inputs, [](const Input& input) { return Backend::Transform(input.point, input.matrix); });
                 });
-                Measure(state, inputs, [](const Input& input) { return Backend::Transform(input.point, input.matrix); });
-            });
+            }
         }
 
         template<class Backend>

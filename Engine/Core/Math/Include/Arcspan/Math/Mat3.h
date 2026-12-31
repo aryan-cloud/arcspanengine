@@ -134,6 +134,8 @@ namespace Arcspan::Math
 		friend Mat4;
 		friend Vec3;
 		friend Vec4;
+		friend struct Detail::Scalar::Vec3Kernel;
+		friend struct Detail::SSE2::Vec3Kernel;
 
 		// Matrix elements in row-major order.
 		float _m0;

@@ -1,9 +1,49 @@
 #pragma once
 
+#include "Scalar/Vec3Scalar.h"
+#include "Scalar/Vec4Scalar.h"
+
 #ifdef ARCSPAN_MATH_USE_SSE2
 #include "SSE2/Mat4SSE2.h"
-namespace Arcspan::Math::Detail { using MathBackend = SSE2::Mat4Kernel; }
+#include "SSE2/Vec3SSE2.h"
+#include "SSE2/Vec4SSE2.h"
 #else
 #include "Scalar/Mat4Scalar.h"
-namespace Arcspan::Math::Detail { using MathBackend = Scalar::Mat4Kernel; }
 #endif
+
+namespace Arcspan::Math::Detail::MathBackend
+{
+#ifdef ARCSPAN_MATH_USE_SSE2
+    using Mat4Kernel = SSE2::Mat4Kernel;
+
+    // Use packed kernels where the public API benefits. Vec3 packing and
+    // horizontal reductions can offset the arithmetic savings elsewhere.
+    struct Vec3Kernel : Scalar::Vec3Kernel
+    {
+        static ARCSPAN_MATH_INLINE_KERNEL void TransformInPlace(Vec3& v, const Mat3& m) noexcept
+        {
+            SSE2::Vec3Kernel::TransformInPlace(v, m);
+        }
+    };
+
+    struct Vec4Kernel : Scalar::Vec4Kernel
+    {
+        static ARCSPAN_MATH_INLINE_KERNEL Vec4 Normalize(const Vec4& v) noexcept
+        {
+            return SSE2::Vec4Kernel::Normalize(v);
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL Vec4 Transform(const Vec4& v, const Mat4& m) noexcept
+        {
+            return SSE2::Vec4Kernel::Transform(v, m);
+        }
+    };
+
+    using Vec4Assignments = SSE2::Vec4Kernel;
+#else
+    using Mat4Kernel = Scalar::Mat4Kernel;
+    using Vec3Kernel = Scalar::Vec3Kernel;
+    using Vec4Kernel = Scalar::Vec4Kernel;
+    using Vec4Assignments = Scalar::Vec4Kernel;
+#endif
+}

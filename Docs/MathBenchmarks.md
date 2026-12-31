@@ -66,6 +66,19 @@ The libraries get the same Release configuration. DirectXMath uses its default S
 
 Use the median `s/op` values to calculate `Scalar time / SSE2 time` for the same dataset size. Use the per-case coefficient of variation when interpreting a difference between the direct kernel and the public operator. [Backend design and results](MathSIMD.md)
 
+### Comparing Vec3 and Vec4 kernels
+
+`ArcspanScalar/Vec3` and `ArcspanSSE2/Vec3` use the same input generation, result types, and inlined call boundary. `Vec4` follows the same pattern. The `Length` benchmark converts the Vec3 proxy to float on the public path and evaluates the magnitude directly on the kernel paths. The tests cover non-unit W, while the `Vec4/Transform` benchmark keeps W at one to share the existing DirectXMath and GLM dataset.
+
+```powershell
+& $bench '--benchmark_filter=^(ArcspanScalar|ArcspanSSE2|DirectXMath|GLM)/Vec[34]/' `
+    --benchmark_min_time=0.25s --benchmark_min_warmup_time=0.05 --benchmark_repetitions=5 `
+    --benchmark_enable_random_interleaving=true `
+    --benchmark_out=Benchmarks/results/vector-kernels.json --benchmark_out_format=json
+```
+
+For the public API, build separate Release binaries with `ARCSPAN_MATH_BACKEND=SCALAR` and `ARCSPAN_MATH_BACKEND=SSE2`, and filter on `^Arcspan/Vec[34]/`. Run the binaries close together with the same power plan and alternate their order. The report's `math_backend` field names the selected family. The SSE2 family can use scalar for individual vector operations, so use the direct cases to compare their kernels. [Phase 2 results](MathSIMD.md#phase-2-vector-kernels)
+
 ## Initial baseline
 
 The December 30, 2026 run used an AMD Ryzen 7 5800H with 16 logical processors, Windows x64, and MSVC 19.38.33140.0. The Release build used `/O2 /Ob2 /DNDEBUG /fp:precise` with the dependency pins above. The measured implementation commit was `3cbd37d883debb4909f1d12b07901300bd91d4b1`. This is a single-host sample. Each displayed value is the median CPU time per operation or element from five randomly interleaved repetitions. Runs used a 0.25-second minimum and a 0.05-second warmup.

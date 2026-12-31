@@ -670,7 +670,7 @@ namespace Arcspan::Math
 
 	Mat4 Mat4::operator*(const Mat4& A) const
 	{
-		return Detail::MathBackend::Multiply(*this, A);
+		return Detail::MathBackend::Mat4Kernel::Multiply(*this, A);
 	}
 
 	Mat4& Mat4::operator*=(const Mat4& A)

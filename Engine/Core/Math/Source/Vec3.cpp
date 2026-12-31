@@ -3,6 +3,7 @@
 //-----------------------------------------------------------------------------
 
 #include "Arcspan/Math.h"
+#include "SIMD/MathBackend.h"
 #include "VectorLength.h"
 
 #include <algorithm>
@@ -21,7 +22,7 @@ namespace Arcspan::Math
 	}
 
 	Vec3::Vec3(const float in_x, const float in_y, const float in_z):
-		_vx(in_x), _vy(in_y), _vz(in_z)
+		Vec3(Components{}, in_x, in_y, in_z)
 	{
 	}
 
@@ -108,107 +109,74 @@ namespace Arcspan::Math
 
 	Vec3 Vec3::operator+(const Vec3& inV) const
 	{
-		return Vec3(this->_vx + inV._vx,
-					this->_vy + inV._vy,
-					this->_vz + inV._vz);
+		return Detail::MathBackend::Vec3Kernel::Add(*this, inV);
 	}
 
 	Vec3& Vec3::operator+=(const Vec3& inV)
 	{
-		this->_vx += inV._vx;
-		this->_vy += inV._vy;
-		this->_vz += inV._vz;
+		set(Detail::MathBackend::Vec3Kernel::Add(*this, inV));
 		return *this;
 	}
 
 	Vec3 Vec3::operator-(const Vec3& inV) const
 	{
-		return Vec3(this->_vx - inV._vx,
-					this->_vy - inV._vy,
-					this->_vz - inV._vz);
+		return Detail::MathBackend::Vec3Kernel::Subtract(*this, inV);
 	}
 
 	Vec3& Vec3::operator-=(const Vec3& inV)
 	{
-		this->_vx -= inV._vx;
-		this->_vy -= inV._vy;
-		this->_vz -= inV._vz;
+		set(Detail::MathBackend::Vec3Kernel::Subtract(*this, inV));
 		return *this;
 	}
 
 	Vec3 Vec3::operator-(void) const
 	{
-		return Vec3(-_vx, -_vy, -_vz);
+		return Detail::MathBackend::Vec3Kernel::Negate(*this);
 	}
 
 	Vec3 Vec3::operator*(const float scale) const
 	{
-		return Vec3(this->_vx * scale,
-					this->_vy * scale,
-					this->_vz * scale);
+		return Detail::MathBackend::Vec3Kernel::Scale(*this, scale);
 	}
 
 	Vec3& Vec3::operator*=(const float scale)
 	{
-		this->_vx *= scale;
-		this->_vy *= scale;
-		this->_vz *= scale;
-
+		set(Detail::MathBackend::Vec3Kernel::Scale(*this, scale));
 		return *this;
 	}
 
 	Vec3 Vec3::operator*(const Mat3& m) const
 	{
-		return Vec3(
-			this->_vx * m.m0() + this->_vy * m.m4() + this->_vz * m.m8(),
-			this->_vx * m.m1() + this->_vy * m.m5() + this->_vz * m.m9(),
-			this->_vx * m.m2() + this->_vy * m.m6() + this->_vz * m.m10()
-		);
+		return Detail::MathBackend::Vec3Kernel::Transform(*this, m);
 	}
 
 	Vec3 &Vec3::operator*=(const Mat3& m)
 	{
-		float x = this->_vx * m.m0() + this->_vy * m.m4() + this->_vz * m.m8();
-		float y = this->_vx * m.m1() + this->_vy * m.m5() + this->_vz * m.m9();
-		float z = this->_vx * m.m2() + this->_vy * m.m6() + this->_vz * m.m10();
-
-		this->_vx = x;
-		this->_vy = y;
-		this->_vz = z;
-
+		Detail::MathBackend::Vec3Kernel::TransformInPlace(*this, m);
 		return *this;
 	}
 
 	Vec3& Vec3::norm(void) noexcept
 	{
-		*this = getNorm();
+		set(getNorm());
 		return *this;
 	}
 
 	Vec3 Vec3::getNorm(void) const noexcept
 	{
-		const double inverseLength = Detail::InverseLength(_vx, _vy, _vz);
-		if (inverseLength == 0.0)
-			return Vec3();
-		return Vec3(static_cast<float>(_vx * inverseLength), static_cast<float>(_vy * inverseLength), static_cast<float>(_vz * inverseLength));
+		return Detail::MathBackend::Vec3Kernel::Normalize(*this);
 	}
 
 
 
 	float Vec3::dot(const Vec3& vIn) const
 	{
-		return this->_vx * vIn._vx +
-			this->_vy * vIn._vy +
-			this->_vz * vIn._vz;
+		return Detail::MathBackend::Vec3Kernel::Dot(*this, vIn);
 	}
 
 	Vec3 Vec3::cross(const Vec3& vIn) const
 	{
-		float cx = this->_vy * vIn._vz - this->_vz * vIn._vy;
-		float cy = this->_vz * vIn._vx - this->_vx * vIn._vz;
-		float cz = this->_vx * vIn._vy - this->_vy * vIn._vx;
-
-		return Vec3(cx, cy, cz);
+		return Detail::MathBackend::Vec3Kernel::Cross(*this, vIn);
 	}
 
 	Vec3Proxy Vec3::len(void) const
@@ -277,9 +245,7 @@ namespace Arcspan::Math
 
 	Vec3 operator*(const float scale, const Vec3& inV)
 	{
-		return Vec3(scale * inV._vx,
-					scale * inV._vy,
-					scale * inV._vz);
+		return Detail::MathBackend::Vec3Kernel::ScaleLeft(inV, scale);
 	}
 
 }
