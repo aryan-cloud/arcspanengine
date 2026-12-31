@@ -327,3 +327,39 @@ Batch cells give total median CPU time for one pass in microseconds, then the sa
 ### Phase 4 validation
 
 The forced SCALAR and SSE2 Release builds each passed all 364 Math and Scene tests, including three deterministic Transform backend cases. The new cases compare rounded coefficients and results against the previous matrix formulas, exercise overflow and non-finite inputs, check signed zero and Vec3 padding, and verify shear and checked aliasing. AUTO built the math library with SSE2 on x64 and scalar on Win32. DirectXMath and GLM each passed seven comparison checks in both forced builds. The JSON and CSV smoke exports each recorded all 162 benchmark cases with both performance counters, including the 148 registrations present before Phase 4. The performance measurements describe one MSVC x64 system.
+
+### Scalar quaternion matrix conversion follow-up
+
+The original Phase 4 scalar quaternion path merged the identity rows and the computed rotation rows before constructing the `Mat4`. GCC used that shared exit to assemble the matrix, with more live XMM registers across the matrix construction. The private inline `ScaledRows` helper now shares only the coefficient formulas. Each entry point computes inverse length once. A zero inverse length returns identity rows for Transform and returns `Mat4(Identity)` directly for quaternion matrix conversion. Valid input still uses the original double calculations, float rounding and safe matrix representation copy.
+
+On Windows x64, GCC 14.2.0 (MinGW-w64) emits the same scalar `Quat::toMatrix()` instructions for main and the fix. It saves six nonvolatile XMM registers instead of the pre-fix eight, and the identity constructor call is on the fallback path. The valid path has one square root and one division, with the row helper inlined. Stack stores used to assemble the final matrix still appear, as on main.
+
+The SSE2 quaternion conversion instructions and the `.text` bytes of `Transform.cpp` in both forced builds match pre-fix Phase 4. All 40 existing quaternion, Transform, Mat4 backend, and vector backend tests passed in each forced GCC Release build.
+
+The comparison uses main `76be0c1`, pre-fix Phase 4 `c0207b4`, and the fix `b706e39`. Main was built with the same public Vector benchmark registration to match the deterministic inputs and outputs. All binaries use `-O3 -DNDEBUG` on a Ryzen 7 5800H with the Balanced power plan, Google Benchmark 1.9.4, and six single-threaded samples per case. The version and backend order was reversed for the second pass. Each repetition used a 0.25-second minimum and a 0.06-second warmup.
+
+Timing cells show median ns/op and sample coefficient of variation. The speedup columns divide the compared time by the fixed time. The batch row reports time per point.
+
+| Backend | Public benchmark | Main ns/op / CV | Pre-fix ns/op / CV | Fixed ns/op / CV | Speedup from pre-fix | Speedup from main |
+| --- | --- | --- | --- | --- | --- | --- |
+| SCALAR | Quat/ToMatrix | 21.25 / 9.5% | 25.61 / 5.8% | 22.56 / 4.6% | 1.14× | 0.94× |
+| SCALAR | Transform/ToMatrix | 58.86 / 3.4% | 21.58 / 0.0% | 22.07 / 3.6% | 0.98× | 2.67× |
+| SCALAR | Transform/Point | 83.38 / 6.4% | 22.78 / 4.3% | 22.34 / 5.2% | 1.02× | 3.73× |
+| SCALAR | Transform/Vector | 78.47 / 8.1% | 21.80 / 4.1% | 23.22 / 6.4% | 0.94× | 3.38× |
+| SCALAR | Transform/Compose | 119.89 / 10.8% | 41.42 / 2.7% | 41.46 / 3.5% | 1.00× | 2.89× |
+| SCALAR | Batch/TransformPoints/65536 | 82.65 / 4.5% | 24.13 / 11.1% | 22.98 / 1.8% | 1.05× | 3.60× |
+| SSE2 | Quat/ToMatrix | 13.35 / 6.2% | 13.62 / 2.5% | 15.04 / 11.6% | 0.91× | 0.89× |
+| SSE2 | Transform/ToMatrix | 53.95 / 7.8% | 16.02 / 3.6% | 16.19 / 5.7% | 0.99× | 3.33× |
+| SSE2 | Transform/Point | 75.20 / 1.8% | 22.23 / 4.5% | 22.56 / 1.8% | 0.99× | 3.33× |
+| SSE2 | Transform/Vector | 71.93 / 1.9% | 22.07 / 3.6% | 22.78 / 5.6% | 0.97× | 3.16× |
+| SSE2 | Transform/Compose | 113.90 / 8.1% | 35.03 / 5.6% | 33.57 / 1.8% | 1.04× | 3.39× |
+| SSE2 | Batch/TransformPoints/65536 | 76.29 / 2.2% | 23.20 / 5.2% | 22.35 / 5.4% | 1.04× | 3.41× |
+
+The SSE2 quaternion fix binary had higher sample variation in the mixed run. A dedicated alternating rerun of `Arcspan/Quat/ToMatrix` used eight samples per binary and a 0.40-second minimum, with the same warmup and settings.
+
+| Backend | Main ns/op / CV | Pre-fix ns/op / CV | Fixed ns/op / CV | Speedup from pre-fix |
+| --- | --- | --- | --- | --- |
+| SCALAR | 21.97 / 9.5% | 25.20 / 1.9% | 22.07 / 6.4% | 1.14× |
+| SSE2 | 13.28 / 5.3% | 13.69 / 5.8% | 13.76 / 1.5% | 1.00× |
+
+The scalar fix is within 0.5% of main in the dedicated run. SSE2 differs by 0.5% from pre-fix Phase 4. Transform remains 2.67×–3.73× faster than main across the measured cases, including the 65,536-point batch. These follow-up measurements use GCC on Windows.
