@@ -23,6 +23,7 @@ int main(int argc, char** argv)
     benchmark::AddCustomContext("compiler", ARCSPAN_BENCHMARK_COMPILER);
     benchmark::AddCustomContext("build_config", ARCSPAN_BENCHMARK_CONFIGURATION);
     benchmark::AddCustomContext("architecture", ARCSPAN_BENCHMARK_ARCHITECTURE);
+    benchmark::AddCustomContext("math_backend", ARCSPAN_BENCHMARK_MATH_BACKEND);
     benchmark::AddCustomContext("google_benchmark", ARCSPAN_BENCHMARK_VERSION);
     benchmark::AddCustomContext("directxmath", ARCSPAN_DIRECTXMATH_VERSION);
     benchmark::AddCustomContext("glm", ARCSPAN_GLM_VERSION);

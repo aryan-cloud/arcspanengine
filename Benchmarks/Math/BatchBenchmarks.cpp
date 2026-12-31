@@ -1,4 +1,8 @@
 #include "BenchmarkData.h"
+#include "SIMD/Scalar/Mat4Scalar.h"
+#ifdef ARCSPAN_MATH_HAS_SSE2
+#include "SIMD/SSE2/Mat4SSE2.h"
+#endif
 
 namespace Arcspan::Benchmarks
 {
@@ -17,14 +21,20 @@ namespace Arcspan::Benchmarks
         }
         BENCHMARK(TransformPoints)->Name("Arcspan/Batch/TransformPoints")->ArgsProduct(batchSizes);
 
+        constexpr auto publicMat4Multiply = [](const Mat4& a, const Mat4& b) { return a * b; };
+
+        template<auto Multiply>
         void MultiplyMatrices(benchmark::State& state)
         {
-            const auto inputs = MakeInputs(static_cast<std::size_t>(state.range(0)), [](Random& random, std::size_t) {
-                return Pair<Mat4>{random.matrix(), random.matrix()};
-            });
-            Measure(state, inputs, [](const auto& pair) { return pair.first * pair.second; });
+            MeasureMat4Products<Multiply>(state, static_cast<std::size_t>(state.range(0)));
         }
-        BENCHMARK(MultiplyMatrices)->Name("Arcspan/Batch/MultiplyMatrices")->ArgsProduct(batchSizes);
+        BENCHMARK_TEMPLATE(MultiplyMatrices, publicMat4Multiply)->Name("Arcspan/Batch/MultiplyMatrices")->ArgsProduct(batchSizes);
+        BENCHMARK_TEMPLATE(MultiplyMatrices, Math::Detail::Scalar::Mat4Kernel::Multiply)
+            ->Name("ArcspanScalar/Batch/MultiplyMatrices")->ArgsProduct(batchSizes);
+#ifdef ARCSPAN_MATH_HAS_SSE2
+        BENCHMARK_TEMPLATE(MultiplyMatrices, Math::Detail::SSE2::Mat4Kernel::Multiply)
+            ->Name("ArcspanSSE2/Batch/MultiplyMatrices")->ArgsProduct(batchSizes);
+#endif
 
         void RotateVectors(benchmark::State& state)
         {

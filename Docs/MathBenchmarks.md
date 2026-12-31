@@ -38,7 +38,7 @@ New-Item -ItemType Directory -Force Benchmarks/results | Out-Null
 & $bench --benchmark_out=Benchmarks/results/full-suite.csv --benchmark_out_format=csv
 ```
 
-The reports include the configure-time Git revision, compiler, build configuration, target architecture, and dependency versions. Reconfigure after switching revisions, and record the physical CPU model, Release optimization flags, and any run-specific settings alongside exported results. The native CSV file has a context preamble before its `name,iterations,...` header. Google Benchmark 1.9.4 derives CSV counter columns from the first reported benchmark. Every case uses `s/op` and `items_per_second` so both columns are populated in a mixed export. JSON records these counters on each successful benchmark result. See the [Google Benchmark user guide](https://github.com/google/benchmark/blob/v1.9.4/docs/user_guide.md) for filters and aggregation options.
+The reports include the configure-time Git revision, compiler, build configuration, target architecture, resolved production `math_backend`, and dependency versions. Reconfigure after switching revisions, and record the physical CPU model, Release optimization flags, and any run-specific settings alongside exported results. The native CSV file has a context preamble before its `name,iterations,...` header. Google Benchmark 1.9.4 derives CSV counter columns from the first reported benchmark. Every case uses `s/op` and `items_per_second` so both columns are populated in a mixed export. JSON records these counters on each successful benchmark result. See the [Google Benchmark user guide](https://github.com/google/benchmark/blob/v1.9.4/docs/user_guide.md) for filters and aggregation options.
 
 ## What the measurements include
 
@@ -52,6 +52,19 @@ The reports include the configure-time Git revision, compiler, build configurati
 Each comparison starts from the same deterministic floats. The setup converts them into each library's native types before timing. Matrices and quaternions use Arcspan's application order. DirectXMath receives row matrices and uses its row-vector transform and application-order quaternion product. GLM receives transposed matrices as columns, so the adapter evaluates `B * A` for Arcspan's `A * B` and `M * v` for the transposed matrix's column-vector transform. GLM also reverses the quaternion operands to preserve application order. The homogeneous vector transform uses W = 1 and does no perspective division. These cases require no change of coordinate handedness. [DirectXMath quaternion convention](https://learn.microsoft.com/en-us/windows/win32/api/directxmath/nf-directxmath-xmquaternionmultiply)
 
 The libraries get the same Release configuration. DirectXMath uses its default SIMD implementation. GLM uses its standard native storage and compiler defaults. Arcspan's `tryInverse` performs checked, scaled inversion in double and stores floats. The DirectXMath and GLM inverses use their general native APIs on the same well-conditioned affine matrices. The comparison measures the public calls, including their different validation and numerical contracts. The normalization inputs are ordinary nonzero vectors. Edge-case handling and native type sizes can also affect the measured cost.
+
+### Comparing Mat4 kernels
+
+`ArcspanScalar/Mat4/Multiply` and `ArcspanSSE2/Mat4/Multiply` call the private kernels through the same compile-time benchmark template. They use the same native `Mat4` inputs and output array. `Arcspan/Mat4/Multiply` measures the production public operator and uses the backend named in the report's `math_backend` field. All three names have corresponding `Batch/MultiplyMatrices` cases. A supported x86-64 benchmark build includes both direct kernels regardless of the production choice. The SSE2 cases are omitted on unsupported targets.
+
+```powershell
+& $bench '--benchmark_filter=^((Arcspan|ArcspanScalar|ArcspanSSE2|DirectXMath|GLM)/Mat4/Multiply|(Arcspan|ArcspanScalar|ArcspanSSE2)/Batch/MultiplyMatrices/(1024|16384|65536))$' `
+    --benchmark_min_time=0.25s --benchmark_min_warmup_time=0.05 --benchmark_repetitions=5 `
+    --benchmark_enable_random_interleaving=true `
+    --benchmark_out=Benchmarks/results/mat4-kernels.json --benchmark_out_format=json
+```
+
+Use the median `s/op` values to calculate `Scalar time / SSE2 time` for the same dataset size. Use the per-case coefficient of variation when interpreting a difference between the direct kernel and the public operator. [Backend design and results](MathSIMD.md)
 
 ## Initial baseline
 

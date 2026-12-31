@@ -15,6 +15,7 @@
 namespace Arcspan::Math
 {
 	struct Mat4Proxy;
+	namespace Detail::Scalar { struct Mat4Kernel; }
 
 	class alignas(16) Mat4
 	{
@@ -179,6 +180,7 @@ namespace Arcspan::Math
 		friend Vec4;
 		friend Mat4Proxy;
 		friend Rot;
+		friend struct Detail::Scalar::Mat4Kernel;
 
 		// Matrix elements in row-major order.
 		float _m0;

@@ -257,11 +257,13 @@ All 469 cases passed on Windows x64 in MSVC 19.38 Debug and Release, MSVC Addres
 
 All 31 Math and Scene public headers compiled independently. Seven C++ examples across the math, camera, frustum and projection guides compiled and ran. A Debug CRT allocation hook counted zero allocations across 400 dirty and 40,000 cached perspective and orthographic camera query sequences. The measured size/alignment pairs in bytes are Camera 688/16, Frustum 208/16, Plane 32/16 and Ray 32/16.
 
-## 11. Future SIMD optimization
+## 11. SIMD and future optimization
 
 For camera queries, measure frustum construction on a dirty cache separately from copies of a clean frustum and from repeated point or volume classification. The scalar frustum computes its bounds and outward rounding during construction, and evaluates the eye-relative error during classification. Preserve both reference volumes when evaluating changes in arithmetic order, including float clip evaluation at the boundary.
 
-Use the scalar implementation as the correctness reference. An SSE backend can use 16-byte-aligned data where the accessed bytes are actual components. Construct the fourth lane explicitly when loading `Vec3`. AVX code needs unaligned loads or a separate layout that supplies 32-byte alignment. Compare scalar and vectorized matrix multiplication in both single-operation and batched workloads. Explore batching independent transforms before introducing new layouts. Benchmark representative sizes, keep input generation outside the timed region, and check scalar/SIMD accuracy on the same inputs, including degenerate and non-finite cases. Fused multiply-add and changed reduction order may produce small rounding differences. Measure throughput, latency, and error before choosing a backend.
+Phase 1 selects an internal scalar or SSE2 implementation of `Mat4` multiplication at compile time. The scalar formulas remain the correctness reference. The SSE2 kernel computes all four output columns in parallel and preserves the scalar accumulation order. See the backend configuration, layout guarantees, and matrix measurements. [Math SIMD](MathSIMD.md)
+
+Construct a fourth lane explicitly for any future `Vec3` kernel. A 16-byte value layout alone does not supply a usable fourth `Vec3` component or a 32-byte alignment guarantee. Measure throughput, latency, and numerical error with the same inputs before extending backend coverage. [Math benchmarks](MathBenchmarks.md)
 
 ## 12. Future extensions
 

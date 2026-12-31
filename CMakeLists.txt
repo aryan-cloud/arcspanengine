@@ -4,6 +4,7 @@ project(ArcspanEngine LANGUAGES CXX)
 
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+include(Engine/Core/Math/Source/SIMD/SelectMathBackend.cmake)
 add_subdirectory(Engine)
 add_subdirectory(Sandbox)
 
