@@ -1,4 +1,4 @@
-# Math SIMD phase 1
+# Math SIMD
 
 Arcspan selects an internal kernel for `Mat4::operator*` at compile time. `operator*=` uses the same product before assigning to its left operand, so `a *= b` and `a *= a` support aliasing. The public signatures and value layouts stay the same. On the checked builds, `Vec3`, `Vec4`, and `Quat` are 16 bytes with 16-byte alignment, and `Mat4` is 64 bytes with 16-byte alignment.
 
@@ -93,3 +93,112 @@ A follow-up ran the four public operator cases back to back in x64 Release build
 | Batch 65,536 | 40.53 / 24.67 / 7.2% | 17.26 / 57.94 / 10.0% | 2.35× |
 
 The full mixed smoke run exported all 69 cases to both CSV and JSON with `s/op` and `items_per_second`. Both external libraries passed their seven comparison checks.
+
+## Phase 2 vector kernels
+
+The same compiler-target check selects the Mat4 and vector backend families. `SCALAR` uses the original component formulas. On x86-64, `SSE2` and `AUTO` can combine packed kernels with scalar operations when the public API timings favor scalar. The private scalar and SSE2 candidates can both be called directly by benchmarks and tests. The public vector signatures, value sizes, alignment, and proxy layouts are preserved.
+
+### Loading and storing vectors
+
+`Vec3` is three floats followed by four bytes of padding. Its SSE2 load copies the first eight object bytes into the low register lanes, loads Z separately, and supplies `+0.0f` as the fourth lane. The SSE2 store writes the first eight bytes with `std::memcpy` and stores Z separately. The in-place public operations assign only those three components. Vec3 scale and vector–Mat3 multiplication also zero the fourth coefficient lane before multiplication. In particular, a nonzero vector scaled by infinity cannot raise `FE_INVALID` from a hidden `0 × infinity` in that lane.
+
+`Vec4` has four float members and supports a 16-byte `std::bit_cast` to and from a register. Layout checks establish the representation, as with the Mat4 kernel. Vec4 W participates in arithmetic, dot, length, normalization, and the matrix product. Vec3 values stay three-dimensional and never acquire a homogeneous W of one.
+
+### Dot and cross products
+
+For $a=(1,2,3)$ and $b=(4,5,6)$, the packed dot products are `[4, 10, 18, 0]`. The reduction adds the first two terms to get 14, then adds 18 to get 32. It adds W only for Vec4. The scalar additions in the low lane preserve the original accumulation order even near cancellation.
+
+For the same vectors, shuffling each register to `YZX` gives `[2, 3, 1, 0]` and `[5, 6, 4, 0]`. Compute $a\,b_{yzx}-a_{yzx}\,b$ lane by lane. The products are `[5, 12, 12, 0]` and `[8, 15, 6, 0]`. Their difference is `[-3, -3, 6, 0]` in `ZXY` order. A final `YZX` shuffle gives the cross product `[-3, 6, -3, 0]` in the original coordinate order.
+
+### Magnitudes, normalization, and matrices
+
+Length follows the existing float contract. Very large finite inputs can produce infinite length, and very small finite inputs can produce zero length. `Vec3::len()` returns a snapshot proxy. Conversion computes the magnitude and proxy comparisons still compare float squared lengths. Vec4 length includes W and returns a float directly.
+
+Normalization keeps `Detail::InverseLength`, which evaluates the squared magnitude and inverse length in double. The SSE2 candidate multiplies two double lanes at a time and narrows only the normalized components. Both candidates return zero for zero and non-finite inputs and can normalize finite subnormal values and values near the float maximum. In-place normalization uses the same calculation as the returning API.
+
+The vector–matrix kernels use a row vector times its matrix. Vec3 uses only the three logical rows and columns of Mat3. Vec4 reuses the Phase 1 row kernel and includes the matrix's fourth row weighted by W. In-place multiplication computes the product from the original vector before storing it. The operation returns the homogeneous components directly.
+
+### Production selection
+
+On an SSE2 build, Vec3 uses the packed Mat3 **in-place** product. The returning Mat3 product and the other Vec3 operations use scalar. Returning the three components can make the same packed arithmetic cost more than storing the product directly into an existing Vec3. The all-candidate public experiment also found that the packed Vec3 proxy length took 13.95 ns versus 6.10 ns for scalar. Vec3 dot and cross did not show a repeatable win through the public API.
+
+Vec4 uses packed `+=`, `-=`, scalar `*=`, both normalization forms, and both Mat4 multiplication forms. Returning addition, subtraction, scaling, negation, dot and length use scalar source. MSVC already generated the same packed instructions for returning addition in both implementations. The direct-kernel comparisons include the SSE2 candidates even when the public API uses scalar.
+
+### Phase 2 Release measurements
+
+The measurements used an AMD Ryzen 7 5800H, Windows x64, and MSVC 19.38.33140.0 with `/O2 /Ob2 /DNDEBUG /fp:precise`, on implementation commit `4383c0579a423191060563bb5893757bc13850e1`. The Windows power plan was Balanced. Google Benchmark 1.9.4 ran one thread, a 0.25-second minimum, a 0.05-second warmup, and randomized interleaving. Each case has five repetitions. The direct cases shared a binary and both private kernels were inlined into equivalent loops. Public measurements came from separate forced builds run in scalar, SSE2, SSE2, scalar order with 3, 3, 2, and 2 repetitions.
+
+Each timing cell contains **median ns/op / million ops per second / CPU-time coefficient of variation**. Speedup divides the scalar median by the SSE2 median. The direct SSE2 column measures the candidate kernel even for operations that use scalar in production.
+
+| Direct workload | Scalar | SSE2 | Speedup |
+| --- | ---: | ---: | ---: |
+| Vec3 Add | 5.23 / 191.1 / 16.7% | 5.45 / 183.5 / 10.0% | 0.96× |
+| Vec3 Subtract | 5.23 / 191.1 / 9.6% | 5.23 / 191.1 / 7.8% | 1.00× |
+| Vec3 Scale | 5.25 / 190.3 / 8.6% | 5.23 / 191.1 / 10.3% | 1.00× |
+| Vec3 Negate | 5.89 / 169.9 / 15.6% | 5.23 / 191.1 / 7.1% | 1.13× |
+| Vec3 Dot | 1.09 / 917.5 / 4.2% | 1.11 / 899.5 / 16.2% | 0.98× |
+| Vec3 Cross | 5.45 / 183.5 / 1.8% | 5.23 / 191.1 / 13.3% | 1.04× |
+| Vec3 Length | 1.57 / 637.2 / 8.5% | 1.63 / 611.7 / 11.3% | 0.96× |
+| Vec3 Normalize | 6.98 / 143.4 / 4.8% | 8.50 / 117.6 / 16.6% | 0.82× |
+| Vec3 Transform | 5.45 / 183.5 / 1.8% | 5.45 / 183.5 / 1.8% | 1.00× |
+| Vec4 Add | 1.53 / 655.4 / 15.8% | 0.72 / 1390.2 / 13.4% | 2.12× |
+| Vec4 Subtract | 1.68 / 595.8 / 6.3% | 0.68 / 1479.8 / 20.9% | 2.48× |
+| Vec4 Scale | 1.47 / 679.6 / 13.5% | 0.62 / 1609.7 / 6.9% | 2.37× |
+| Vec4 Negate | 1.37 / 728.2 / 4.8% | 0.61 / 1638.4 / 4.4% | 2.25× |
+| Vec4 Dot | 1.63 / 611.7 / 10.4% | 1.05 / 955.7 / 24.3% | 1.56× |
+| Vec4 Length | 1.77 / 566.4 / 4.8% | 1.74 / 573.4 / 9.0% | 1.01× |
+| Vec4 Normalize | 7.52 / 133.0 / 8.9% | 5.67 / 176.4 / 6.3% | 1.33× |
+| Vec4 Transform | 4.36 / 229.4 / 10.6% | 1.66 / 603.6 / 17.8% | 2.63× |
+
+| External comparison | DirectXMath 3.20 | GLM 1.0.1 |
+| --- | ---: | ---: |
+| Vec3 Dot | 0.74 / 1349.3 / 9.2% | 1.09 / 917.5 / 6.7% |
+| Vec3 Cross | 1.20 / 834.1 / 10.7% | 1.53 / 655.4 / 23.7% |
+| Vec3 Normalize | 2.52 / 397.2 / 4.1% | 2.64 / 379.1 / 17.6% |
+| Vec4 Transform | 1.31 / 764.6 / 12.9% | 8.83 / 113.3 / 16.3% |
+
+The external normalization calls use their own native precision contracts. Arcspan's normalizer preserves double intermediates and the finite-float input range. Compare only the matching workload and consider timing variation, especially when kernel and library results are close.
+
+#### Public API
+
+The `SSE2 build` column measures the selected production route below. **Packed** identifies the operations that select the SSE2 implementation there.
+
+| Workload | Scalar build | SSE2 build | Ratio | Selected kernel |
+| --- | ---: | ---: | ---: | --- |
+| Vec3 Add | 5.89 / 169.9 / 1.6% | 6.21 / 161.0 / 3.7% | 0.95× | Scalar |
+| Vec3 AddAssign | 6.32 / 158.2 / 6.5% | 5.89 / 169.9 / 3.3% | 1.07× | Scalar |
+| Vec3 Cross | 6.32 / 158.2 / 5.6% | 6.21 / 161.0 / 8.3% | 1.02× | Scalar |
+| Vec3 Dot | 1.98 / 504.1 / 6.1% | 2.55 / 392.1 / 17.9% | 0.78× | Scalar |
+| Vec3 Length | 5.56 / 179.9 / 8.5% | 4.64 / 215.6 / 6.7% | 1.20× | Scalar |
+| Vec3 Negate | 5.89 / 169.9 / 2.6% | 6.21 / 161.0 / 7.8% | 0.95× | Scalar |
+| Vec3 Normalize | 9.16 / 109.2 / 7.5% | 10.03 / 99.7 / 13.5% | 0.91× | Scalar |
+| Vec3 NormalizeInPlace | 10.14 / 98.7 / 9.6% | 11.77 / 85.0 / 7.7% | 0.86× | Scalar |
+| Vec3 Scale | 6.10 / 163.8 / 2.0% | 6.54 / 152.9 / 13.9% | 0.93× | Scalar |
+| Vec3 ScaleAssign | 6.54 / 152.9 / 15.5% | 6.32 / 158.2 / 8.8% | 1.03× | Scalar |
+| Vec3 ScaleLeft | 5.89 / 169.9 / 3.0% | 6.54 / 152.9 / 15.2% | 0.90× | Scalar |
+| Vec3 Subtract | 5.89 / 169.9 / 8.6% | 5.89 / 169.9 / 5.5% | 1.00× | Scalar |
+| Vec3 SubtractAssign | 5.89 / 169.9 / 6.9% | 7.19 / 139.0 / 7.9% | 0.82× | Scalar |
+| Vec3 Transform | 6.87 / 145.6 / 4.1% | 7.19 / 139.0 / 7.1% | 0.95× | Scalar |
+| Vec3 TransformInPlace | 7.19 / 139.0 / 7.2% | 6.87 / 145.6 / 8.1% | 1.05× | Packed |
+| Vec4 Add | 1.91 / 524.3 / 4.9% | 2.41 / 415.2 / 15.6% | 0.79× | Scalar |
+| Vec4 AddAssign | 3.42 / 292.8 / 7.0% | 1.92 / 521.3 / 29.3% | 1.78× | Packed |
+| Vec4 Dot | 1.91 / 524.3 / 4.6% | 2.45 / 407.8 / 8.7% | 0.78× | Scalar |
+| Vec4 Length | 2.09 / 477.9 / 5.7% | 2.06 / 485.5 / 22.8% | 1.02× | Scalar |
+| Vec4 Negate | 1.92 / 521.3 / 7.0% | 2.35 / 424.8 / 23.9% | 0.81× | Scalar |
+| Vec4 Normalize | 9.16 / 109.2 / 10.9% | 8.72 / 114.7 / 11.2% | 1.05× | Packed |
+| Vec4 NormalizeInPlace | 13.08 / 76.5 / 6.6% | 10.46 / 95.6 / 21.7% | 1.25× | Packed |
+| Vec4 Scale | 1.60 / 624.2 / 6.0% | 1.74 / 573.4 / 18.0% | 0.92× | Scalar |
+| Vec4 ScaleAssign | 3.16 / 316.2 / 8.5% | 1.98 / 504.1 / 19.2% | 1.59× | Packed |
+| Vec4 ScaleLeft | 2.06 / 485.5 / 12.6% | 2.48 / 403.0 / 21.0% | 0.83× | Scalar |
+| Vec4 Subtract | 1.91 / 524.3 / 7.1% | 2.40 / 417.0 / 28.7% | 0.80× | Scalar |
+| Vec4 SubtractAssign | 3.49 / 286.7 / 2.7% | 2.09 / 477.9 / 27.9% | 1.67× | Packed |
+| Vec4 Transform | 7.52 / 133.0 / 2.4% | 2.93 / 341.3 / 19.2% | 2.57× | Packed |
+| Vec4 TransformInPlace | 6.32 / 158.2 / 8.2% | 3.24 / 308.9 / 12.3% | 1.95× | Packed |
+
+The largest repeatable public improvements were the Vec4 matrix products and the compound arithmetic operators. The final Vec3 in-place transform and Vec4 returning normalization medians were each about 5% lower, with overlapping ranges. The earlier paired candidate runs also favored these choices, but the final run does not establish a 5% speedup. Some scalar-routed rows differ between binaries even though the operator disassembly is identical, so those ratios measure run and call-site variation. The direct cases and public cases answer different questions. For example, the direct packed Vec4 dot is faster in the loop, while the all-candidate public dot comparison did not improve on scalar.
+
+### Generated code and validation
+
+In MSVC x64 Release, Vec3 addition, dot and cross have identical scalar arithmetic in the two production configurations. The packed Vec3 in-place matrix product emits three `mulps` and two `addps`, followed by a `movq` and `movss` to the first eight bytes and Z. No load or store of the Vec3 tail appears in that operator. Public Vec4 addition compiles to the same `addps` in both builds, and public dot uses four `mulss` and three `addss`. Vec4 `+=` replaces four scalar additions with one packed addition, and Vec4 times Mat4 replaces 16 scalar multiplies and 12 scalar additions with four packed multiplies and three packed additions. The SSE2 Vec4 normalizer shares the inverse-length call and emits two packed double multiplies for post-scaling. There are no runtime dispatch calls or instructions above SSE2 in the inspected kernels. The direct paths inline into their timed loops, and both Mat4 multiplication operators match the Phase 1 disassembly for each backend.
+
+Both forced Release builds passed **192/192** targeted vector, matrix, and normalization tests, including the four focused Phase 2 cases. The tests check Vec3 padding and use a real `0 × infinity` control to distinguish meaningful invalid exceptions from any hidden-lane exceptions. The x64 `AUTO` build selected SSE2 and built the math library. Both external libraries passed seven comparison checks. The mixed smoke export contained all **124** cases, including the 69 Phase 1 registrations, with `s/op` and `items_per_second` in both CSV and JSON.

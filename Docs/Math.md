@@ -263,7 +263,9 @@ For camera queries, measure frustum construction on a dirty cache separately fro
 
 Phase 1 selects an internal scalar or SSE2 implementation of `Mat4` multiplication at compile time. The scalar formulas remain the correctness reference. The SSE2 kernel computes all four output columns in parallel and preserves the scalar accumulation order. See the backend configuration, layout guarantees, and matrix measurements. [Math SIMD](MathSIMD.md)
 
-Construct a fourth lane explicitly for any future `Vec3` kernel. A 16-byte value layout alone does not supply a usable fourth `Vec3` component or a 32-byte alignment guarantee. Measure throughput, latency, and numerical error with the same inputs before extending backend coverage. [Math benchmarks](MathBenchmarks.md)
+Phase 2 evaluates packed Vec3 and Vec4 kernels behind the same compile-time selection. Vec3's fourth register lane is explicitly zero, and its in-place operators store only the three float components. Vec4 keeps all four components. Length still uses its original float contract, and normalization computes the inverse length in double to cover the finite float range. [Vector kernel design](MathSIMD.md#phase-2-vector-kernels)
+
+A 16-byte value layout supplies no 32-byte alignment guarantee. Measure throughput, latency, and numerical error with the same inputs before extending backend coverage. [Math benchmarks](MathBenchmarks.md)
 
 ## 12. Future extensions
 
