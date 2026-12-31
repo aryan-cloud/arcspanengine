@@ -11,6 +11,7 @@ namespace Arcspan::Math
 {
     namespace
     {
+        using Detail::MathBackend::QuatKernel;
         using Detail::QuatFromDouble;
 
         Quat Interpolate(Quat a, Quat b, double t, bool spherical) noexcept
@@ -133,20 +134,20 @@ namespace Arcspan::Math
         return true;
     }
 
-    float Quat::dot(const Quat& rhs) const noexcept { return Detail::NarrowFloat(Detail::MathBackend::QuatKernel::Dot(*this, rhs)); }
-    float Quat::len() const noexcept { return Detail::NarrowFloat(std::sqrt(Detail::MathBackend::QuatKernel::Dot(*this, *this))); }
+    float Quat::dot(const Quat& rhs) const noexcept { return Detail::NarrowFloat(QuatKernel::Dot(*this, rhs)); }
+    float Quat::len() const noexcept { return Detail::NarrowFloat(std::sqrt(QuatKernel::Dot(*this, *this))); }
     float Quat::lenSqr() const noexcept { return dot(*this); }
 
     Quat& Quat::norm() noexcept { return *this = getNorm(); }
 
     Quat Quat::getNorm() const noexcept
     {
-        return Detail::MathBackend::QuatKernel::Normalize(*this);
+        return QuatKernel::Normalize(*this);
     }
 
     bool Quat::tryInverse(Quat& out) const noexcept
     {
-        const double squaredLength = Detail::MathBackend::QuatKernel::Dot(*this, *this);
+        const double squaredLength = QuatKernel::Dot(*this, *this);
         if (squaredLength == 0.0 || !std::isfinite(squaredLength))
             return false;
         const double x = -_x / squaredLength, y = -_y / squaredLength;
@@ -173,17 +174,17 @@ namespace Arcspan::Math
 
     Quat Quat::operator*(const Quat& rhs) const noexcept
     {
-        return Detail::MathBackend::QuatKernel::Multiply(*this, rhs);
+        return QuatKernel::Multiply(*this, rhs);
     }
 
     Vec3 Quat::rotate(const Vec3& vector) const noexcept
     {
-        return Detail::MathBackend::QuatKernel::Rotate(*this, vector);
+        return QuatKernel::Rotate(*this, vector);
     }
 
     Mat4 Quat::toMatrix() const noexcept
     {
-        return Detail::MathBackend::QuatKernel::ToMatrix(*this);
+        return QuatKernel::ToMatrix(*this);
     }
 
     Rot Quat::toRot() const noexcept { return Rot(toMatrix()); }

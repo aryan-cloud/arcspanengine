@@ -17,7 +17,25 @@ namespace Arcspan::Math::Detail::MathBackend
 {
 #ifdef ARCSPAN_MATH_USE_SSE2
     using Mat4Kernel = SSE2::Mat4Kernel;
-    using QuatKernel = SSE2::QuatKernel;
+    // Keep the scalar reduction and vector rotation where packed arithmetic
+    // did not improve the public API timings.
+    struct QuatKernel : Scalar::QuatKernel
+    {
+        static ARCSPAN_MATH_INLINE_KERNEL Quat Multiply(const Quat& left, const Quat& right) noexcept
+        {
+            return SSE2::QuatKernel::Multiply(left, right);
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL Quat Normalize(const Quat& q) noexcept
+        {
+            return SSE2::QuatKernel::Normalize(q);
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL Mat4 ToMatrix(const Quat& q) noexcept
+        {
+            return SSE2::QuatKernel::ToMatrix(q);
+        }
+    };
 
     // Use packed kernels where the public API benefits. Vec3 packing and
     // horizontal reductions can offset the arithmetic savings elsewhere.
