@@ -1,6 +1,6 @@
 #include "Arcspan/Math/Quat.h"
 #include "Arcspan/Math/Util.h"
-#include "VectorLength.h"
+#include "SIMD/MathBackend.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,16 +11,7 @@ namespace Arcspan::Math
 {
     namespace
     {
-        double Dot(const Quat& a, const Quat& b) noexcept
-        {
-            return static_cast<double>(a.x()) * b.x() + static_cast<double>(a.y()) * b.y() +
-                static_cast<double>(a.z()) * b.z() + static_cast<double>(a.w()) * b.w();
-        }
-
-        Quat FromDouble(double x, double y, double z, double w) noexcept
-        {
-            return Quat(Detail::NarrowFloat(x), Detail::NarrowFloat(y), Detail::NarrowFloat(z), Detail::NarrowFloat(w));
-        }
+        using Detail::QuatFromDouble;
 
         Quat Interpolate(Quat a, Quat b, double t, bool spherical) noexcept
         {
@@ -43,7 +34,7 @@ namespace Arcspan::Math
             }
 
             // Inspect the raw dot product before rounding any normalized components.
-            const double dot = Dot(a, b);
+            const double dot = Detail::Scalar::QuatKernel::Dot(a, b);
             const double cosine = std::abs(dot) * aScale * bScale;
             if (dot < 0.0)
                 bScale = -bScale;
@@ -65,23 +56,7 @@ namespace Arcspan::Math
             const double z = aWeight * a.z() + bWeight * b.z();
             const double w = aWeight * a.w() + bWeight * b.w();
             const double scale = Detail::InverseLength(x, y, z, w);
-            return FromDouble(x * scale, y * scale, z * scale, w * scale);
-        }
-
-        float NarrowRotatedComponent(double value) noexcept
-        {
-            constexpr float limit = std::numeric_limits<float>::max();
-            const double magnitude = std::abs(value);
-            if (magnitude > limit)
-            {
-                // Use the IEEE float overflow midpoint. Values just above FLT_MAX
-                // can still round to FLT_MAX, including double roundoff at the boundary.
-                constexpr int halfUlpExponent = std::numeric_limits<float>::max_exponent
-                    - std::numeric_limits<float>::digits - 1;
-                if (magnitude < limit + std::ldexp(1.0, halfUlpExponent))
-                    return value < 0.0 ? -limit : limit;
-            }
-            return Detail::NarrowFloat(value);
+            return QuatFromDouble(x * scale, y * scale, z * scale, w * scale);
         }
     }
 
@@ -120,7 +95,7 @@ namespace Arcspan::Math
             return Quat();
         const double halfAngle = 0.5 * angle;
         const double scale = std::sin(halfAngle) * inverseLength;
-        return FromDouble(axis.x() * scale, axis.y() * scale, axis.z() * scale, std::cos(halfAngle));
+        return QuatFromDouble(axis.x() * scale, axis.y() * scale, axis.z() * scale, std::cos(halfAngle));
     }
 
     bool Quat::tryFromMatrix(const Mat4& matrix, Quat& out) noexcept
@@ -137,42 +112,41 @@ namespace Arcspan::Math
         if (trace > 0.0)
         {
             const double scale = 2.0 * std::sqrt(1.0 + trace);
-            result = FromDouble((yz - zy) / scale, (zx - xz) / scale, (xy - yx) / scale, scale / 4.0);
+            result = QuatFromDouble((yz - zy) / scale, (zx - xz) / scale, (xy - yx) / scale, scale / 4.0);
         }
         else if (xx >= yy && xx >= zz)
         {
             const double scale = 2.0 * std::sqrt(1.0 + xx - yy - zz);
-            result = FromDouble(scale / 4.0, (xy + yx) / scale, (xz + zx) / scale, (yz - zy) / scale);
+            result = QuatFromDouble(scale / 4.0, (xy + yx) / scale, (xz + zx) / scale, (yz - zy) / scale);
         }
         else if (yy >= zz)
         {
             const double scale = 2.0 * std::sqrt(1.0 + yy - xx - zz);
-            result = FromDouble((xy + yx) / scale, scale / 4.0, (yz + zy) / scale, (zx - xz) / scale);
+            result = QuatFromDouble((xy + yx) / scale, scale / 4.0, (yz + zy) / scale, (zx - xz) / scale);
         }
         else
         {
             const double scale = 2.0 * std::sqrt(1.0 + zz - xx - yy);
-            result = FromDouble((xz + zx) / scale, (yz + zy) / scale, scale / 4.0, (xy - yx) / scale);
+            result = QuatFromDouble((xz + zx) / scale, (yz + zy) / scale, scale / 4.0, (xy - yx) / scale);
         }
         out = result.getNorm();
         return true;
     }
 
-    float Quat::dot(const Quat& rhs) const noexcept { return Detail::NarrowFloat(Dot(*this, rhs)); }
-    float Quat::len() const noexcept { return Detail::NarrowFloat(std::sqrt(Dot(*this, *this))); }
+    float Quat::dot(const Quat& rhs) const noexcept { return Detail::NarrowFloat(Detail::MathBackend::QuatKernel::Dot(*this, rhs)); }
+    float Quat::len() const noexcept { return Detail::NarrowFloat(std::sqrt(Detail::MathBackend::QuatKernel::Dot(*this, *this))); }
     float Quat::lenSqr() const noexcept { return dot(*this); }
 
     Quat& Quat::norm() noexcept { return *this = getNorm(); }
 
     Quat Quat::getNorm() const noexcept
     {
-        const double scale = Detail::InverseLength(_x, _y, _z, _w);
-        return scale == 0.0 ? Quat() : FromDouble(_x * scale, _y * scale, _z * scale, _w * scale);
+        return Detail::MathBackend::QuatKernel::Normalize(*this);
     }
 
     bool Quat::tryInverse(Quat& out) const noexcept
     {
-        const double squaredLength = Dot(*this, *this);
+        const double squaredLength = Detail::MathBackend::QuatKernel::Dot(*this, *this);
         if (squaredLength == 0.0 || !std::isfinite(squaredLength))
             return false;
         const double x = -_x / squaredLength, y = -_y / squaredLength;
@@ -180,7 +154,7 @@ namespace Arcspan::Math
         constexpr double limit = std::numeric_limits<float>::max();
         if (std::max({std::abs(x), std::abs(y), std::abs(z), std::abs(w)}) > limit)
             return false;
-        out = FromDouble(x, y, z, w);
+        out = QuatFromDouble(x, y, z, w);
         return true;
     }
 
@@ -199,45 +173,17 @@ namespace Arcspan::Math
 
     Quat Quat::operator*(const Quat& rhs) const noexcept
     {
-        // Hamilton(rhs, lhs) matches lhs.toMatrix() * rhs.toMatrix().
-        const double ax = _x, ay = _y, az = _z, aw = _w;
-        const double bx = rhs._x, by = rhs._y, bz = rhs._z, bw = rhs._w;
-        return FromDouble(
-            bw * ax + bx * aw + by * az - bz * ay,
-            bw * ay - bx * az + by * aw + bz * ax,
-            bw * az + bx * ay - by * ax + bz * aw,
-            bw * aw - bx * ax - by * ay - bz * az);
+        return Detail::MathBackend::QuatKernel::Multiply(*this, rhs);
     }
 
     Vec3 Quat::rotate(const Vec3& vector) const noexcept
     {
-        const double squaredLength = Dot(*this, *this);
-        if (!std::isfinite(squaredLength) || (_x == 0.0f && _y == 0.0f && _z == 0.0f))
-            return vector;
-        const double x = _x, y = _y, z = _z, w = _w;
-        const double vx = vector.x(), vy = vector.y(), vz = vector.z();
-        const double tx = 2.0 * (y * vz - z * vy);
-        const double ty = 2.0 * (z * vx - x * vz);
-        const double tz = 2.0 * (x * vy - y * vx);
-        return Vec3(NarrowRotatedComponent(vx + (w * tx + (y * tz - z * ty)) / squaredLength),
-            NarrowRotatedComponent(vy + (w * ty + (z * tx - x * tz)) / squaredLength),
-            NarrowRotatedComponent(vz + (w * tz + (x * ty - y * tx)) / squaredLength));
+        return Detail::MathBackend::QuatKernel::Rotate(*this, vector);
     }
 
     Mat4 Quat::toMatrix() const noexcept
     {
-        const double scale = Detail::InverseLength(_x, _y, _z, _w);
-        if (scale == 0.0)
-            return Mat4(Identity);
-        const double x = _x * scale, y = _y * scale, z = _z * scale, w = _w * scale;
-        const double xx = x * x, yy = y * y, zz = z * z;
-        const double xy = x * y, xz = x * z, yz = y * z;
-        const double wx = w * x, wy = w * y, wz = w * z;
-        return Mat4(
-            Vec4(static_cast<float>(1.0 - 2.0 * (yy + zz)), static_cast<float>(2.0 * (xy + wz)), static_cast<float>(2.0 * (xz - wy)), 0.0f),
-            Vec4(static_cast<float>(2.0 * (xy - wz)), static_cast<float>(1.0 - 2.0 * (xx + zz)), static_cast<float>(2.0 * (yz + wx)), 0.0f),
-            Vec4(static_cast<float>(2.0 * (xz + wy)), static_cast<float>(2.0 * (yz - wx)), static_cast<float>(1.0 - 2.0 * (xx + yy)), 0.0f),
-            Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+        return Detail::MathBackend::QuatKernel::ToMatrix(*this);
     }
 
     Rot Quat::toRot() const noexcept { return Rot(toMatrix()); }
@@ -272,8 +218,8 @@ namespace Arcspan::Math
         const double rhsScale = Detail::InverseLength(rhs._x, rhs._y, rhs._z, rhs._w);
         if (lhsScale == 0.0 || rhsScale == 0.0)
             return false;
-        const Quat a = FromDouble(_x * lhsScale, _y * lhsScale, _z * lhsScale, _w * lhsScale);
-        const Quat b = FromDouble(rhs._x * rhsScale, rhs._y * rhsScale, rhs._z * rhsScale, rhs._w * rhsScale);
+        const Quat a = QuatFromDouble(_x * lhsScale, _y * lhsScale, _z * lhsScale, _w * lhsScale);
+        const Quat b = QuatFromDouble(rhs._x * rhsScale, rhs._y * rhsScale, rhs._z * rhsScale, rhs._w * rhsScale);
         return a.isEqual(b, epsilon) || a.isEqual(-b, epsilon);
     }
 }
