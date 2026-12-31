@@ -24,8 +24,10 @@ namespace Arcspan::Math::Detail::SSE2
 
         static ARCSPAN_MATH_INLINE_KERNEL Vec3 Result3(__m128 v) noexcept
         {
-            return Vec3(Vec3::Components{}, _mm_cvtss_f32(v), _mm_cvtss_f32(Broadcast<1>(v)),
-                _mm_cvtss_f32(Broadcast<2>(v)));
+            Vec3 result(Vec3::Components{}, 0, 0, _mm_cvtss_f32(Broadcast<2>(v)));
+            const std::int64_t xy = _mm_cvtsi128_si64(_mm_castps_si128(v));
+            std::memcpy(&result, &xy, sizeof(xy));
+            return result;
         }
 
         template<int Lane>
