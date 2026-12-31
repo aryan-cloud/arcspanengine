@@ -1,10 +1,12 @@
 #pragma once
 
+#include "Scalar/QuatScalar.h"
 #include "Scalar/Vec3Scalar.h"
 #include "Scalar/Vec4Scalar.h"
 
 #ifdef ARCSPAN_MATH_USE_SSE2
 #include "SSE2/Mat4SSE2.h"
+#include "SSE2/QuatSSE2.h"
 #include "SSE2/Vec3SSE2.h"
 #include "SSE2/Vec4SSE2.h"
 #else
@@ -15,6 +17,25 @@ namespace Arcspan::Math::Detail::MathBackend
 {
 #ifdef ARCSPAN_MATH_USE_SSE2
     using Mat4Kernel = SSE2::Mat4Kernel;
+    // Keep the scalar reduction and vector rotation where packed arithmetic
+    // did not improve the public API timings.
+    struct QuatKernel : Scalar::QuatKernel
+    {
+        static ARCSPAN_MATH_INLINE_KERNEL Quat Multiply(const Quat& left, const Quat& right) noexcept
+        {
+            return SSE2::QuatKernel::Multiply(left, right);
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL Quat Normalize(const Quat& q) noexcept
+        {
+            return SSE2::QuatKernel::Normalize(q);
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL Mat4 ToMatrix(const Quat& q) noexcept
+        {
+            return SSE2::QuatKernel::ToMatrix(q);
+        }
+    };
 
     // Use packed kernels where the public API benefits. Vec3 packing and
     // horizontal reductions can offset the arithmetic savings elsewhere.
@@ -42,6 +63,7 @@ namespace Arcspan::Math::Detail::MathBackend
     using Vec4Assignments = SSE2::Vec4Kernel;
 #else
     using Mat4Kernel = Scalar::Mat4Kernel;
+    using QuatKernel = Scalar::QuatKernel;
     using Vec3Kernel = Scalar::Vec3Kernel;
     using Vec4Kernel = Scalar::Vec4Kernel;
     using Vec4Assignments = Scalar::Vec4Kernel;

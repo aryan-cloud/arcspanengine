@@ -79,6 +79,21 @@ Use the median `s/op` values to calculate `Scalar time / SSE2 time` for the same
 
 For the public API, build separate Release binaries with `ARCSPAN_MATH_BACKEND=SCALAR` and `ARCSPAN_MATH_BACKEND=SSE2`, and filter on `^Arcspan/Vec[34]/`. Run the binaries close together with the same power plan and alternate their order. The report's `math_backend` field names the selected family. The SSE2 family can use scalar for individual vector operations, so use the direct cases to compare their kernels. [Phase 2 results](MathSIMD.md#phase-2-vector-kernels)
 
+### Comparing quaternion kernels
+
+`Arcspan/Quat/` measures the public API. It includes multiplication and normalization in both return-by-value and in-place forms, independent and dependent vector rotation, matrix conversion, dot, length, checked inverse through `getInv()`, Nlerp, and Slerp. Each in-place case copies the current input before updating it, so the next pass starts from the original dataset. The inverse case uses ordinary nonzero inputs on which the check succeeds.
+
+`ArcspanScalar/Quat/` and `ArcspanSSE2/Quat/` measure the candidate private kernels. The corresponding direct cases use the same fixture, native output, and inlining boundary. The SSE2 cases are available on supported targets in either production configuration. The public multiplication comparison with DirectXMath and GLM keeps its existing dataset and registration.
+
+```powershell
+& $bench '--benchmark_filter=^Arcspan(Scalar|SSE2)/Quat/' `
+    --benchmark_min_time=0.25s --benchmark_min_warmup_time=0.05 --benchmark_repetitions=5 `
+    --benchmark_enable_random_interleaving=true `
+    --benchmark_out=Benchmarks/results/quaternion-kernels.json --benchmark_out_format=json
+```
+
+For public timings, filter on `^Arcspan/Quat/` in separate forced `SCALAR` and `SSE2` Release builds. Alternate builds between runs. Use median seconds per operation and the coefficient of variation from the individual records. The public SSE2 family selects packed arithmetic per operation. [Phase 3 results](MathSIMD.md#phase-3-quaternion-kernels)
+
 ## Initial baseline
 
 The December 30, 2026 run used an AMD Ryzen 7 5800H with 16 logical processors, Windows x64, and MSVC 19.38.33140.0. The Release build used `/O2 /Ob2 /DNDEBUG /fp:precise` with the dependency pins above. The measured implementation commit was `3cbd37d883debb4909f1d12b07901300bd91d4b1`. This is a single-host sample. Each displayed value is the median CPU time per operation or element from five randomly interleaved repetitions. Runs used a 0.25-second minimum and a 0.05-second warmup.

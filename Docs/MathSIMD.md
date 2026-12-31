@@ -1,6 +1,6 @@
 # Math SIMD
 
-Arcspan selects an internal kernel for `Mat4::operator*` at compile time. `operator*=` uses the same product before assigning to its left operand, so `a *= b` and `a *= a` support aliasing. The public signatures and value layouts stay the same. On the checked builds, `Vec3`, `Vec4`, and `Quat` are 16 bytes with 16-byte alignment, and `Mat4` is 64 bytes with 16-byte alignment.
+Arcspan selects private math kernels at compile time. Phase 1 added Mat4 multiplication, Phase 2 added vector kernels, and Phase 3 adds quaternion kernels. The public signatures and value layouts stay the same. On the checked builds, `Vec3`, `Vec4`, and `Quat` are 16 bytes with 16-byte alignment, and `Mat4` is 64 bytes with 16-byte alignment.
 
 ## Backend selection
 
@@ -10,7 +10,7 @@ Arcspan selects an internal kernel for `Mat4::operator*` at compile time. `opera
 | `SCALAR` | Selects the original scalar formulas, with the normal compiler optimizations. |
 | `SSE2` | Selects SSE2 and fails configuration if the target cannot compile it. |
 
-SSE2 is an x86-64 baseline and gives four single-precision lanes per register. Arcspan checks compiler target macros and compiles an intrinsic in a static-library probe. The check uses the configured target and requires no target executable. The `Arcspan Mat4 backend` line identifies the resolved choice. `ArcspanMath` receives its selection as a private compile definition, and `MathBackend.h` resolves the name of the kernel at compile time. [MSVC target macros](https://learn.microsoft.com/en-us/cpp/preprocessor/predefined-macros?view=msvc-170), [CMake compile checks](https://cmake.org/cmake/help/v3.25/module/CheckCXXSourceCompiles.html)
+SSE2 is an x86-64 baseline and gives four single-precision or two double-precision lanes per register. Arcspan checks compiler target macros and compiles an intrinsic in a static-library probe. The check uses the configured target and requires no target executable. The `Arcspan Math backend` line identifies the resolved choice. `ArcspanMath` receives its selection as a private compile definition, and `MathBackend.h` resolves the name of the kernel at compile time. [MSVC target macros](https://learn.microsoft.com/en-us/cpp/preprocessor/predefined-macros?view=msvc-170), [CMake compile checks](https://cmake.org/cmake/help/v3.25/module/CheckCXXSourceCompiles.html)
 
 ```powershell
 cmake -S . -B build/math-auto -G "Visual Studio 17 2022" -A x64
@@ -22,6 +22,8 @@ cmake --build build/math-sse2 --config Release
 ## One row at a time
 
 Arcspan stores row-major matrices and applies row vectors on the left. For $C=AB$, output row $i$ is a weighted sum of the four rows of $B$.
+
+`Mat4::operator*=` evaluates the full product before assignment, so `a *= b` and `a *= a` support aliasing.
 
 $$C_{i,:}=A_{i,0}B_{0,:}+A_{i,1}B_{1,:}+A_{i,2}B_{2,:}+A_{i,3}B_{3,:}.$$
 
@@ -202,3 +204,66 @@ The largest repeatable public improvements were the Vec4 matrix products and the
 In MSVC x64 Release, Vec3 addition, dot and cross have identical scalar arithmetic in the two production configurations. The packed Vec3 in-place matrix product emits three `mulps` and two `addps`, followed by a `movq` and `movss` to the first eight bytes and Z. No load or store of the Vec3 tail appears in that operator. Public Vec4 addition compiles to the same `addps` in both builds, and public dot uses four `mulss` and three `addss`. Vec4 `+=` replaces four scalar additions with one packed addition, and Vec4 times Mat4 replaces 16 scalar multiplies and 12 scalar additions with four packed multiplies and three packed additions. The SSE2 Vec4 normalizer shares the inverse-length call and emits two packed double multiplies for post-scaling. There are no runtime dispatch calls or instructions above SSE2 in the inspected kernels. The direct paths inline into their timed loops, and both Mat4 multiplication operators match the Phase 1 disassembly for each backend.
 
 Both forced Release builds passed **192/192** targeted vector, matrix, and normalization tests, including the four focused Phase 2 cases. The tests check Vec3 padding and use a real `0 × infinity` control to distinguish meaningful invalid exceptions from any hidden-lane exceptions. The x64 `AUTO` build selected SSE2 and built the math library. Both external libraries passed seven comparison checks. The mixed smoke export contained all **124** cases, including the 69 Phase 1 registrations, with `s/op` and `items_per_second` in both CSV and JSON.
+
+## Phase 3 quaternion kernels
+
+`Quat.cpp` uses the same compile-time backend selector as Mat4 and the vectors. The benchmark and test targets can call both private kernels on supported x86-64 targets. A quaternion stores four floats in XYZW order. SSE2 copies that representation with `std::bit_cast` and widens it into two pairs of doubles, `[x, y]` and `[z, w]`. The products, sums, divisions, and normalization scale use double precision. Rotation reads only the three named Vec3 components, computes Z on its own, and never treats the tail padding as a float.
+
+### Multiplication in application order
+
+For quaternions $a = (\mathbf a, a_w)$ and $b = (\mathbf b, b_w)$, the product `a * b` applies `a` first. It evaluates the Hamilton product with `b` first, so the vector part is $b_w\mathbf a + a_w\mathbf b + \mathbf b \times \mathbf a$ and the scalar part is $b_wa_w - \mathbf b \cdot \mathbf a$. The result gives `(a * b).toMatrix() ≈ a.toMatrix() * b.toMatrix()` for valid rotations. Compound multiplication computes the full product before assigning, including when both operands refer to the same object.
+
+The two SSE2 accumulators each keep the scalar expression's term order, $b_w$, $b_x$, $b_y$, then $b_z$. For `a = (1, 2, 3, 4)` and `b = (-2, 1, 4, 3)`, the XY lanes go through `[3, 6] + [-8, 6] + [3, 4] + [-8, 4]`, yielding `[-10, 20]`. ZW yields `[20, 0]`. Each narrowing lane clamps magnitudes above `FLT_MAX` to signed infinity before converting to float, as the scalar `NarrowFloat` does. Multiplication leaves the magnitude of the resulting quaternion as computed.
+
+### Rotation, normalization, and matrix conversion
+
+For a quaternion with vector part $\mathbf u$ and scalar part $w$, the rotation first computes $\mathbf t = 2(\mathbf u \times \mathbf v)$. It then evaluates $\mathbf v + (w\mathbf t + \mathbf u \times \mathbf t)/\lVert q\rVert^2$. The SSE2 candidate pairs X and Y for the two cross products and division. The division handles non-unit input without rounding a normalized quaternion to floats first. With `q = (0, 0, 1, 2)` and `v = (5, 0, 0)`, `t = (0, 10, 0)` and the numerator of the correction is `(-10, 20, 0)`. Dividing by 5 gives the rotated vector `(3, 4, 0)`. Both kernels use the existing overflow midpoint when narrowing the rotated components. Non-finite quaternions and quaternions with a zero vector part return the input vector.
+
+Both normalization and matrix conversion use `Detail::InverseLength` and the existing identity result for zero or non-finite input. The SSE2 normalization candidate applies the scale to two double pairs before converting the bounded components to float. The matrix candidate keeps scaled components in double, pairs the diagonal and off-diagonal terms, and stores the three rotation rows followed by the homogeneous row `[0, 0, 0, 1]`.
+
+### Measurements and production selection
+
+These Phase 3 measurements were taken on December 31, 2026, on a Windows x64 Ryzen 7 5800H using the Balanced power plan and MSVC 19.38.33140.0 Release with `/O2 /Ob2 /DNDEBUG /fp:precise`. Each entry gives **median ns/op / median million operations per second / sample coefficient of variation** over five single-threaded repetitions. Each repetition used a 0.25-second minimum and a 0.05-second warmup, with random interleaving. The separate public builds ran in scalar, SSE2, SSE2, scalar order, with three repetitions per case in each of the first two runs and two in each of the last two. Speedup divides the scalar median by the SSE2 median.
+
+The direct cases use the same inlined benchmark boundary, deterministic inputs, and native result types on both paths. The scalar build kept normal compiler optimization. Both tables report commit `02fc1e5`.
+
+| Direct kernel | Scalar | SSE2 | Speedup |
+| --- | ---: | ---: | ---: |
+| Multiply | 7.85 / 127.4 / 6.2% | 5.23 / 191.1 / 6.1% | 1.50× |
+| MultiplyInPlace | 9.16 / 109.2 / 8.1% | 5.45 / 183.5 / 4.5% | 1.68× |
+| Normalize | 7.85 / 127.4 / 6.1% | 8.17 / 122.3 / 3.6% | 0.96× |
+| NormalizeInPlace | 7.85 / 127.4 / 4.7% | 6.54 / 152.9 / 4.3% | 1.20× |
+| RotateVector | 15.04 / 66.5 / 5.0% | 15.69 / 63.7 / 1.9% | 0.96× |
+| RotateVectorDependent | 21.58 / 46.3 / 2.5% | 22.89 / 43.7 / 5.3% | 0.94× |
+| ToMatri× | 15.69 / 63.7 / 3.5% | 12.43 / 80.5 / 2.8% | 1.26× |
+| Dot | 2.62 / 382.3 / 5.5% | 2.29 / 436.9 / 5.3% | 1.14× |
+| Length | 3.12 / 320.8 / 3.8% | 2.98 / 336.1 / 3.9% | 1.05× |
+
+In the initial public candidate comparison at `7709fc9`, multiply, compound multiply, normalize, compound normalize, and matrix conversion favored SSE2 in both pairs of runs. Packed rotation took 19.18 ns versus 18.31 ns for independent inputs and 27.57 ns versus 25.07 ns for the dependent chain. Packed dot and length lost their direct advantage at the public boundary. Reusing the packed reduction inside inverse gave overlapping times, so inverse keeps its scalar squared length, divisions, and checks. Squared length follows public dot. Nlerp and Slerp keep their scalar interpolation calculations and call the selected normalizer at their existing endpoints.
+
+The final public runs use the production selector in `02fc1e5`. The selection applies to both x64 `AUTO` and forced `SSE2`.
+
+| Public workload | SCALAR build | SSE2 build | Speedup | Selected kernel |
+| --- | ---: | ---: | ---: | --- |
+| Multiply | 11.44 / 87.4 / 4.0% | 7.52 / 133.0 / 6.8% | 1.52× | SSE2 |
+| MultiplyInPlace | 11.44 / 87.4 / 5.2% | 8.17 / 122.3 / 6.8% | 1.40× | SSE2 |
+| Normalize | 10.46 / 95.6 / 2.3% | 7.85 / 127.4 / 6.2% | 1.33× | SSE2 |
+| NormalizeInPlace | 13.73 / 72.8 / 5.3% | 8.72 / 114.7 / 8.2% | 1.58× | SSE2 |
+| RotateVector | 19.62 / 51.0 / 2.8% | 18.64 / 53.7 / 8.6% | 1.05× | Scalar |
+| RotateVectorDependent | 26.16 / 38.2 / 2.9% | 23.98 / 41.7 / 2.0% | 1.09× | Scalar |
+| ToMatrix | 19.07 / 52.4 / 3.8% | 16.35 / 61.2 / 2.8% | 1.17× | SSE2 |
+| Dot | 3.50 / 285.4 / 10.1% | 3.71 / 269.9 / 10.4% | 0.95× | Scalar |
+| Length | 4.38 / 228.4 / 8.4% | 3.71 / 269.9 / 6.9% | 1.18× | Scalar |
+| Inverse | 21.80 / 45.9 / 4.9% | 19.18 / 52.1 / 9.3% | 1.14× | Scalar |
+| Nlerp | 34.88 / 28.7 / 11.9% | 36.49 / 27.4 / 5.5% | 0.96× | Scalar |
+| Slerp | 71.93 / 13.9 / 3.8% | 71.93 / 13.9 / 5.0% | 1.00× | Scalar |
+
+The final public multiply, normalization, and matrix conversion repetitions all favored the SSE2 build. Returning normalization had overlapping direct candidate times. The public improvement includes reduced register saves across the inverse-length call. Public rotation, dot, length, and checked inverse have identical function bodies in both builds, so their timing differences show run and call-site variation. The measurements cover one host and compiler. The interpolation inputs exercise the interior of the interpolation interval.
+
+### Generated code and validation
+
+The public product and both direct product loops inline narrowing into the calculation. SSE2 replaces 16 scalar double multiplies and 12 scalar additions or subtractions with eight `mulpd` and six packed additions or subtractions. It uses four `cvtps2pd` to widen both operands and two `cvtpd2ps` to narrow the result. Both public product bodies save nonvolatile XMM registers. The SSE2 body writes XYZW with one vector store and needs no helper call.
+
+Returning normalization uses two packed double multiplies after `InverseLength` and avoids the scalar normalized path's four XMM saves around that call. MSVC emits the same packed scaling and a store to the original object in `norm()`. The scalar `norm()` calls `getNorm()` and copies its returned temporary. Matrix conversion emits packed double arithmetic and stores the four rows directly. Both matrix paths call `InverseLength` and use the identity constructor on invalid input. The inspected quaternion objects contain no runtime CPU dispatch or instructions above SSE2.
+
+The forced x64 Release builds each passed **83/83** focused tests, including the two new backend cases. The tests cover cancellation, narrowing above `FLT_MAX`, aliasing, non-unit and non-finite input, Vec3 padding, matrix composition, inverse failures, and interpolation behavior. An x64 math-only `AUTO` build selected SSE2 and built successfully. Both forced benchmark builds passed the seven checks per comparison library. The mixed JSON and CSV exports each recorded all **148** cases and both counters, preserving the **124** preexisting registrations.

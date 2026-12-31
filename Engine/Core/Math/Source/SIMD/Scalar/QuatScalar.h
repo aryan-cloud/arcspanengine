@@ -1,0 +1,96 @@
+#pragma once
+
+#include "../Mat4Representation.h"
+#include "../QuaternionRepresentation.h"
+#include "../../VectorLength.h"
+
+#include <array>
+
+namespace Arcspan::Math::Detail
+{
+    inline Quat QuatFromDouble(double x, double y, double z, double w) noexcept
+    {
+        return Quat(NarrowFloat(x), NarrowFloat(y), NarrowFloat(z), NarrowFloat(w));
+    }
+
+    inline float NarrowRotatedComponent(double value) noexcept
+    {
+        constexpr float limit = std::numeric_limits<float>::max();
+        const double magnitude = std::abs(value);
+        if (magnitude > limit)
+        {
+            // The half ULP above FLT_MAX still rounds to FLT_MAX below the midpoint.
+            constexpr int halfUlpExponent = std::numeric_limits<float>::max_exponent
+                - std::numeric_limits<float>::digits - 1;
+            if (magnitude < limit + std::ldexp(1.0, halfUlpExponent))
+                return value < 0.0 ? -limit : limit;
+        }
+        return NarrowFloat(value);
+    }
+}
+
+namespace Arcspan::Math::Detail::Scalar
+{
+    struct QuatKernel
+    {
+        static ARCSPAN_MATH_INLINE_KERNEL double Dot(const Quat& a, const Quat& b) noexcept
+        {
+            return static_cast<double>(a.x()) * b.x() + static_cast<double>(a.y()) * b.y() +
+                static_cast<double>(a.z()) * b.z() + static_cast<double>(a.w()) * b.w();
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL Quat Multiply(const Quat& a, const Quat& b) noexcept
+        {
+            // Hamilton(b, a) matches a.toMatrix() * b.toMatrix().
+            const double ax = a.x(), ay = a.y(), az = a.z(), aw = a.w();
+            const double bx = b.x(), by = b.y(), bz = b.z(), bw = b.w();
+            const double x = bw * ax + bx * aw + by * az - bz * ay;
+            const double y = bw * ay - bx * az + by * aw + bz * ax;
+            const double z = bw * az + bx * ay - by * ax + bz * aw;
+            const double w = bw * aw - bx * ax - by * ay - bz * az;
+            return Quat(NarrowFloat(x), NarrowFloat(y), NarrowFloat(z), NarrowFloat(w));
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL Quat Normalize(const Quat& q) noexcept
+        {
+            const double scale = InverseLength(q.x(), q.y(), q.z(), q.w());
+            if (scale == 0.0)
+                return Quat();
+            // Finite normalized components cannot overflow when narrowed to float.
+            return Quat(static_cast<float>(q.x() * scale), static_cast<float>(q.y() * scale),
+                static_cast<float>(q.z() * scale), static_cast<float>(q.w() * scale));
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL Vec3 Rotate(const Quat& q, const Vec3& v) noexcept
+        {
+            const double squaredLength = Dot(q, q);
+            if (!std::isfinite(squaredLength) || (q.x() == 0.0f && q.y() == 0.0f && q.z() == 0.0f))
+                return v;
+            const double x = q.x(), y = q.y(), z = q.z(), w = q.w();
+            const double vx = v._vx, vy = v._vy, vz = v._vz;
+            const double tx = 2.0 * (y * vz - z * vy);
+            const double ty = 2.0 * (z * vx - x * vz);
+            const double tz = 2.0 * (x * vy - y * vx);
+            return Vec3(Vec3::Components{}, NarrowRotatedComponent(vx + (w * tx + (y * tz - z * ty)) / squaredLength),
+                NarrowRotatedComponent(vy + (w * ty + (z * tx - x * tz)) / squaredLength),
+                NarrowRotatedComponent(vz + (w * tz + (x * ty - y * tx)) / squaredLength));
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL Mat4 ToMatrix(const Quat& q) noexcept
+        {
+            const double scale = InverseLength(q.x(), q.y(), q.z(), q.w());
+            if (scale == 0.0)
+                return Mat4(Identity);
+            const double x = q.x() * scale, y = q.y() * scale, z = q.z() * scale, w = q.w() * scale;
+            const double xx = x * x, yy = y * y, zz = z * z;
+            const double xy = x * y, xz = x * z, yz = y * z;
+            const double wx = w * x, wy = w * y, wz = w * z;
+            return std::bit_cast<Mat4>(std::array<float, 16>{
+                static_cast<float>(1.0 - 2.0 * (yy + zz)), static_cast<float>(2.0 * (xy + wz)), static_cast<float>(2.0 * (xz - wy)), 0.0f,
+                static_cast<float>(2.0 * (xy - wz)), static_cast<float>(1.0 - 2.0 * (xx + zz)), static_cast<float>(2.0 * (yz + wx)), 0.0f,
+                static_cast<float>(2.0 * (xz + wy)), static_cast<float>(2.0 * (yz - wx)), static_cast<float>(1.0 - 2.0 * (xx + yy)), 0.0f,
+                0.0f, 0.0f, 0.0f, 1.0f
+            });
+        }
+    };
+}
