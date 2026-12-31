@@ -40,6 +40,9 @@ add_library(ArcspanMath STATIC
 add_library(Arcspan::Math ALIAS ArcspanMath)
 target_compile_features(ArcspanMath PUBLIC cxx_std_23)
 target_include_directories(ArcspanMath PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Core/Math/Include")
+if(ARCSPAN_MATH_SELECTED_BACKEND STREQUAL "SSE2")
+    target_compile_definitions(ArcspanMath PRIVATE ARCSPAN_MATH_USE_SSE2=1)
+endif()
 
 add_library(ArcspanScene STATIC Scene/Source/TransformHierarchy.cpp Scene/Source/Camera.cpp)
 add_library(Arcspan::Scene ALIAS ArcspanScene)

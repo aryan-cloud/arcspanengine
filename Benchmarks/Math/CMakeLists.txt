@@ -11,7 +11,11 @@ add_executable(ArcspanMathBenchmarks
 )
 target_compile_features(ArcspanMathBenchmarks PRIVATE cxx_std_23)
 target_link_libraries(ArcspanMathBenchmarks PRIVATE Arcspan::Math Arcspan::Scene benchmark::benchmark)
+target_include_directories(ArcspanMathBenchmarks PRIVATE "${PROJECT_SOURCE_DIR}/Engine/Core/Math/Source")
 target_compile_definitions(ArcspanMathBenchmarks PRIVATE NOMINMAX)
+if(ARCSPAN_MATH_SSE2_AVAILABLE)
+    target_compile_definitions(ArcspanMathBenchmarks PRIVATE ARCSPAN_MATH_HAS_SSE2=1)
+endif()
 
 if(ARCSPAN_BENCHMARK_DIRECTXMATH)
     target_include_directories(ArcspanMathBenchmarks SYSTEM PRIVATE "${directxmath_SOURCE_DIR}/Inc")
@@ -50,6 +54,7 @@ target_compile_definitions(ArcspanMathBenchmarks PRIVATE
     ARCSPAN_BENCHMARK_COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
     ARCSPAN_BENCHMARK_CONFIGURATION="$<CONFIG>"
     ARCSPAN_BENCHMARK_ARCHITECTURE="${benchmark_architecture}"
+    ARCSPAN_BENCHMARK_MATH_BACKEND="${ARCSPAN_MATH_SELECTED_BACKEND}"
     ARCSPAN_BENCHMARK_VERSION="${ARCSPAN_BENCHMARK_VERSION}"
     ARCSPAN_DIRECTXMATH_VERSION="${ARCSPAN_DIRECTXMATH_VERSION}"
     ARCSPAN_GLM_VERSION="${ARCSPAN_GLM_VERSION}"

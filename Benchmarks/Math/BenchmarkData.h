@@ -3,6 +3,8 @@
 #include <Arcspan/Math.h>
 #include <benchmark/benchmark.h>
 
+#include "SIMD/Mat4Representation.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <random>
@@ -105,6 +107,25 @@ namespace Arcspan::Benchmarks
             benchmark::ClobberMemory();
         }
         RecordWork(state, size);
+    }
+
+    template<auto Multiply>
+    struct Mat4Product
+    {
+        // Both direct kernels must reach the timed loop through the same boundary.
+        ARCSPAN_MATH_INLINE_KERNEL Mat4 operator()(const Pair<Mat4>& pair) const
+        {
+            return Multiply(pair.first, pair.second);
+        }
+    };
+
+    template<auto Multiply>
+    void MeasureMat4Products(benchmark::State& state, std::size_t count)
+    {
+        const auto inputs = MakeInputs(count, [](Random& random, std::size_t) {
+            return Pair<Mat4>{random.matrix(), random.matrix()};
+        });
+        Measure(state, inputs, Mat4Product<Multiply>{});
     }
 
     inline constexpr Viewport viewport{32, 24, 1920, 1080, 0.1f, 0.95f};
