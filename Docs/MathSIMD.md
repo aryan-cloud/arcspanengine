@@ -235,7 +235,7 @@ The direct cases use the same inlined benchmark boundary, deterministic inputs, 
 | NormalizeInPlace | 7.85 / 127.4 / 4.7% | 6.54 / 152.9 / 4.3% | 1.20× |
 | RotateVector | 15.04 / 66.5 / 5.0% | 15.69 / 63.7 / 1.9% | 0.96× |
 | RotateVectorDependent | 21.58 / 46.3 / 2.5% | 22.89 / 43.7 / 5.3% | 0.94× |
-| ToMatri× | 15.69 / 63.7 / 3.5% | 12.43 / 80.5 / 2.8% | 1.26× |
+| ToMatrix | 15.69 / 63.7 / 3.5% | 12.43 / 80.5 / 2.8% | 1.26× |
 | Dot | 2.62 / 382.3 / 5.5% | 2.29 / 436.9 / 5.3% | 1.14× |
 | Length | 3.12 / 320.8 / 3.8% | 2.98 / 336.1 / 3.9% | 1.05× |
 
@@ -267,3 +267,63 @@ The public product and both direct product loops inline narrowing into the calcu
 Returning normalization uses two packed double multiplies after `InverseLength` and avoids the scalar normalized path's four XMM saves around that call. MSVC emits the same packed scaling and a store to the original object in `norm()`. The scalar `norm()` calls `getNorm()` and copies its returned temporary. Matrix conversion emits packed double arithmetic and stores the four rows directly. Both matrix paths call `InverseLength` and use the identity constructor on invalid input. The inspected quaternion objects contain no runtime CPU dispatch or instructions above SSE2.
 
 The forced x64 Release builds each passed **83/83** focused tests, including the two new backend cases. The tests cover cancellation, narrowing above `FLT_MAX`, aliasing, non-unit and non-finite input, Vec3 padding, matrix composition, inverse failures, and interpolation behavior. An x64 math-only `AUTO` build selected SSE2 and built successfully. Both forced benchmark builds passed the seven checks per comparison library. The mixed JSON and CSV exports each recorded all **148** cases and both counters, preserving the **124** preexisting registrations.
+
+## Phase 4 Transform and TRS kernels
+
+Transform uses the existing private backend selector. The scalar and SSE2 kernels share their respective quaternion rotation-row calculations with `Quat::toMatrix()`. They compute one inverse length per rotation and use the identity rows for a zero or invalid quaternion. The public Transform still occupies 48 bytes with 16-byte alignment and member offsets of 0, 16, and 32.
+
+For row vectors, $M=SRT$. Scaling multiplies rotation row $i$ by scale component $s_i$. The fourth column of those rows is zero, and the last row is $(t_x,t_y,t_z,1)$. If the input is $(x,y,z)$ and the scaled rows are $r_0,r_1,r_2$, the linear result is $xr_0+yr_1+zr_2$. A point adds translation at the end. A vector uses the same linear result with a final positive-zero addition, preserving the original evaluation for signed zero. For scale $(2,-3,4)$, a quarter turn about Z, and translation $(10,-2,4)$, the unit X point maps to $(10,0,4)$. The unit X vector maps to $(0,2,0)$ and the unit X direction maps to $(0,1,0)$.
+
+Each rotation coefficient narrows to float before multiplication by its float scale. Point and vector application widen those rounded scaled coefficients and accumulate in double in the original order. Only then does `NarrowFloat` convert the output. This ordering preserves cancellation, intermediate underflow and the overflow policy. A result just above `FLT_MAX` becomes infinity even when an ordinary float conversion would round it down to `FLT_MAX`.
+
+The SSE2 matrix path stores one rotation row per register and applies three packed float multiplies. The upper lane contains a structural zero multiplied by one, including when a scale is infinite. In the direct SSE2 application candidates, the lower two float lanes of each scaled row widen into an XY pair. Packed double arithmetic evaluates those two outputs together and scalar double arithmetic evaluates Z. Loads and stores use named Vec3 components, so its padding contributes no arithmetic. Matrix composition reuses the full Mat4 product in both backends. A rotated local frame followed by a nonuniform parent scale can produce nonorthogonal rows, and the full product retains that shear and the original homogeneous arithmetic.
+
+Direction uses the current quaternion rotation kernel. Normals retain division by scale and normalization in double before quaternion rotation. The checked inverse paths reuse matrix conversion and retain their conditioning and representability checks. Inverse point application subtracts translation in double before using the rounded inverse linear coefficients. Interpolation keeps double linear interpolation and the existing quaternion SLERP and endpoint handling.
+
+### Production selection and assembly
+
+The SSE2 family selects packed matrix conversion and composition. Both families select scalar point and vector application. In a separate public-API selection run with eight samples per backend, the scalar and packed candidate medians were 22.99 and 24.10 ns for point, and 23.84 and 22.99 ns for vector. The vector difference was within run variability, and the point ranking changed between runs. Matrix conversion and composition consistently favored SSE2. The packed application candidates remain callable in the benchmarks and equivalence tests.
+
+In the MSVC x64 Release object, main's matrix conversion has 24 call sites, including component accessors and temporary vector and matrix constructors. Phase 4 has one inverse-length call and writes the result directly. The scalar version scales with nine `mulss` instructions, while SSE2 uses three `mulps` instructions and packed double arithmetic for the rotation coefficients. The public point and vector bodies use the same scalar instructions in both builds. They contain no Mat4 constructor, matrix accessors, or temporary homogeneous matrix. The direct packed application loops include three additional `mulpd` instructions for the XY products and use scalar double instructions for Z. In SSE2 composition, six of the 22 `mulps` instructions scale the two sets of rows. The remaining 16 `mulps` and 12 `addps` instructions implement the full Mat4 product. Both composition bodies call inverse length twice. Windows x64 register saves and stack traffic remain, with more stack moves in scalar composition than in SSE2 composition.
+
+### Phase 4 Release measurements
+
+Windows x64 on a Ryzen 7 5800H, Balanced power plan, MSVC 19.38.33140.0 with `/O2 /Ob2 /DNDEBUG /fp:precise`, and Google Benchmark 1.9.4. The baseline is main at `76be0c19a0fc94212800a0debec7020bc977c837`, with the expanded public registrations added to expose the same operations. The Phase 4 build uses `7d830d3e5aedd4ee1b371a2eaf923f8d90ab224f`. Both revisions use forced `SCALAR` and forced `SSE2` builds. Main was measured before the production edits. For the reported comparison the preserved main binaries ran again, alternating with Phase 4 for six single-threaded samples per case. Each repetition used 0.16 seconds minimum and 0.05 seconds warmup with random interleaving within a run. Compiler optimization and vectorization remained enabled.
+
+Each timing cell shows **median ns/op / million operations per second / CPU-time coefficient of variation**. Speedup and percentage reduction compare each Phase 4 public build with the main build using the same backend. The direct kernel table compares the two candidate kernels at the same inlined call boundary.
+
+The preliminary baseline produced higher absolute times. For example, SSE2 point application measured 181.65 ns in the first capture and 76.63 ns in the alternating rerun. The tables use the alternating rerun to compare both revisions in the same session.
+
+| Operation | Previous implementation | Optimized scalar | SSE2 | Overall improvement | Selected implementation |
+| --- | --- | --- | --- | --- | --- |
+| ToMatrix | SCALAR 51.09 / 19.57 / 8.9%<br>SSE2 53.64 / 18.64 / 10.9% | 21.80 / 45.88 / 5.5% | 16.35 / 61.17 / 5.1% | SCALAR 2.34× / +57.3%<br>SSE2 3.28× / +69.5% | SSE2 with a scalar fallback |
+| Point | SCALAR 76.63 / 13.05 / 7.3%<br>SSE2 76.63 / 13.05 / 9.0% | 23.84 / 41.94 / 12.7% | 23.28 / 42.95 / 5.0% | SCALAR 3.21× / +68.9%<br>SSE2 3.29× / +69.6% | Optimized scalar |
+| Vector | SCALAR 66.42 / 15.06 / 5.7%<br>SSE2 74.08 / 13.50 / 11.4% | 25.29 / 39.54 / 9.0% | 23.70 / 42.19 / 9.3% | SCALAR 2.63× / +61.9%<br>SSE2 3.13× / +68.0% | Optimized scalar |
+| Compose | SCALAR 110.69 / 9.03 / 3.2%<br>SSE2 115.80 / 8.64 / 7.8% | 47.68 / 20.97 / 3.0% | 36.62 / 27.31 / 5.9% | SCALAR 2.32× / +56.9%<br>SSE2 3.16× / +68.4% | SSE2 with a scalar fallback |
+| Direction | SCALAR 14.82 / 67.49 / 14.8%<br>SSE2 14.31 / 69.91 / 4.2% | 15.33 / 65.24 / 15.1% | 14.90 / 67.11 / 9.9% | SCALAR 0.97× / −3.4%<br>SSE2 0.96× / −4.2% | Quaternion rotation |
+| Normal | SCALAR 51.09 / 19.57 / 3.5%<br>SSE2 54.50 / 18.35 / 10.1% | 51.09 / 19.57 / 14.6% | 51.09 / 19.57 / 10.4% | SCALAR 1.00× / 0.0%<br>SSE2 1.07× / +6.3% | Checked scalar |
+| InverseMatrix | SCALAR 238.42 / 4.19 / 3.6%<br>SSE2 241.28 / 4.14 / 4.8% | 222.24 / 4.50 / 5.6% | 231.93 / 4.31 / 11.7% | SCALAR 1.07× / +6.8%<br>SSE2 1.04× / +3.9% | Checked matrix inverse |
+| InversePoint | SCALAR 268.55 / 3.72 / 7.3%<br>SSE2 292.97 / 3.41 / 9.1% | 268.55 / 3.72 / 7.3% | 246.93 / 4.05 / 3.8% | SCALAR 1.00× / 0.0%<br>SSE2 1.19× / +15.7% | Checked scalar |
+| InverseVector | SCALAR 289.03 / 3.46 / 6.9%<br>SSE2 268.55 / 3.72 / 4.6% | 268.55 / 3.72 / 6.7% | 238.42 / 4.19 / 9.0% | SCALAR 1.08× / +7.1%<br>SSE2 1.13× / +11.2% | Checked scalar |
+| Interpolate | SCALAR 110.69 / 9.03 / 6.2%<br>SSE2 127.73 / 7.83 / 13.8% | 115.80 / 8.64 / 11.1% | 119.21 / 8.39 / 13.0% | SCALAR 0.96× / −4.6%<br>SSE2 1.07× / +6.7% | Existing lerp and SLERP |
+
+The inverse operations share the faster matrix conversion. The direction, normal, and interpolation measurements vary within their run noise.
+
+| Direct operation | Scalar kernel | SSE2 kernel | SSE2 speedup and time reduction |
+| --- | --- | --- | --- |
+| ToMatrix | 20.44 / 48.93 / 2.8% | 13.62 / 73.40 / 4.8% | 1.50× / +33.3% |
+| Point | 23.84 / 41.94 / 8.3% | 22.14 / 45.17 / 3.9% | 1.08× / +7.1% |
+| Vector | 25.63 / 39.01 / 5.2% | 22.22 / 45.00 / 9.3% | 1.15× / +13.3% |
+| Compose | 47.68 / 20.97 / 3.6% | 36.62 / 27.31 / 2.8% | 1.30× / +23.2% |
+
+Batch cells give total median CPU time for one pass in microseconds, then the same per-element metrics. Both Phase 4 builds run the optimized scalar point kernel in these public batches.
+
+| TransformPoints elements | Main SCALAR | Main SSE2 | Phase 4 SCALAR | Phase 4 SSE2 | Same-backend improvement |
+| --- | --- | --- | --- | --- | --- |
+| 1,024 | 81.75 µs<br>79.84 / 12.53 / 9.4% | 76.65 µs<br>74.85 / 13.36 / 8.2% | 24.15 µs<br>23.59 / 42.40 / 8.8% | 23.71 µs<br>23.15 / 43.19 / 4.4% | SCALAR 3.38× / +70.5%<br>SSE2 3.23× / +69.1% |
+| 16,384 | 1,244.30 µs<br>75.95 / 13.17 / 13.1% | 1,337.08 µs<br>81.61 / 12.25 / 12.8% | 392.26 µs<br>23.94 / 41.77 / 3.5% | 375.92 µs<br>22.94 / 43.58 / 8.5% | SCALAR 3.17× / +68.5%<br>SSE2 3.56× / +71.9% |
+| 65,536 | 4,882.81 µs<br>74.51 / 13.42 / 7.7% | 4,882.81 µs<br>74.51 / 13.42 / 6.7% | 1,529.72 µs<br>23.34 / 42.84 / 5.7% | 1,567.41 µs<br>23.92 / 41.81 / 5.0% | SCALAR 3.19× / +68.7%<br>SSE2 3.12× / +67.9% |
+
+### Phase 4 validation
+
+The forced SCALAR and SSE2 Release builds each passed all 364 Math and Scene tests, including three deterministic Transform backend cases. The new cases compare rounded coefficients and results against the previous matrix formulas, exercise overflow and non-finite inputs, check signed zero and Vec3 padding, and verify shear and checked aliasing. AUTO built the math library with SSE2 on x64 and scalar on Win32. DirectXMath and GLM each passed seven comparison checks in both forced builds. The JSON and CSV smoke exports each recorded all 162 benchmark cases with both performance counters, including the 148 registrations present before Phase 4. The performance measurements describe one MSVC x64 system.

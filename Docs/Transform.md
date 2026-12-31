@@ -85,6 +85,6 @@ int main()
 }
 ```
 
-## Future optimization
+## Transform kernels
 
-The scalar implementation can serve as the reference for batched transform application, conversion and interpolation. A future SIMD implementation must construct the fourth <code>Vec3</code> lane explicitly and measure both throughput and error against the scalar code, including nonuniform scales, reflections, and near-singular input. Layout and runtime SIMD selection are future work.
+Matrix conversion and point and vector application share the rounded linear rows of TRS. Point and vector application evaluate those rows directly in double precision. The scalar and SSE2 kernels use the existing compile-time backend selection. [Kernel design and measurements](MathSIMD.md#phase-4-transform-and-trs-kernels)

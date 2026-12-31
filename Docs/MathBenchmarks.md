@@ -94,6 +94,19 @@ For the public API, build separate Release binaries with `ARCSPAN_MATH_BACKEND=S
 
 For public timings, filter on `^Arcspan/Quat/` in separate forced `SCALAR` and `SSE2` Release builds. Alternate builds between runs. Use median seconds per operation and the coefficient of variation from the individual records. The public SSE2 family selects packed arithmetic per operation. [Phase 3 results](MathSIMD.md#phase-3-quaternion-kernels)
 
+### Transform and TRS kernels
+
+`Arcspan/Transform` covers matrix conversion, application, composition, checked inverse and normal operations, and interpolation. The checked cases retain both the success flag and the output. `ArcspanScalar/Transform` and `ArcspanSSE2/Transform` use the same inputs for the private matrix, point, vector, and composition kernels. The existing `Arcspan/Batch/TransformPoints` cases also exercise the public point path with 1,024, 16,384, and 65,536 independent transforms and points.
+
+```powershell
+& $bench '--benchmark_filter=^Arcspan(/(Transform/|Batch/TransformPoints/)|(Scalar|SSE2)/Transform/)' `
+    --benchmark_min_time=0.16s --benchmark_min_warmup_time=0.05 --benchmark_repetitions=6 `
+    --benchmark_enable_random_interleaving=true `
+    --benchmark_out=Benchmarks/results/transform.json --benchmark_out_format=json
+```
+
+Run the public filter on both revisions with each forced backend. Use the same public registrations on the main revision for cases added in Phase 4 and alternate main and Phase 4 within each backend. Compare the medians of the individual `s/op` records, and use the CPU-time field for total batch execution time. [Phase 4 results](MathSIMD.md#phase-4-transform-and-trs-kernels)
+
 ## Initial baseline
 
 The December 30, 2026 run used an AMD Ryzen 7 5800H with 16 logical processors, Windows x64, and MSVC 19.38.33140.0. The Release build used `/O2 /Ob2 /DNDEBUG /fp:precise` with the dependency pins above. The measured implementation commit was `3cbd37d883debb4909f1d12b07901300bd91d4b1`. This is a single-host sample. Each displayed value is the median CPU time per operation or element from five randomly interleaved repetitions. Runs used a 0.25-second minimum and a 0.05-second warmup.
