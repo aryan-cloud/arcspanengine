@@ -19,6 +19,7 @@
 #include "Math/Rot.h"
 #include "Math/Quat.h"
 #include "Math/Transform.h"
+#include "Math/Batch.h"
 #include "Math/View.h"
 #include "Math/Projection.h"
 #include "Math/Viewport.h"

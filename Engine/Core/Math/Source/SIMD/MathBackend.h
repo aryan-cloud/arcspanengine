@@ -1,11 +1,14 @@
 #pragma once
 
+#include "Scalar/BatchScalar.h"
+
 #include "Scalar/QuatScalar.h"
 #include "Scalar/TransformScalar.h"
 #include "Scalar/Vec3Scalar.h"
 #include "Scalar/Vec4Scalar.h"
 
 #ifdef ARCSPAN_MATH_USE_SSE2
+#include "SSE2/BatchSSE2.h"
 #include "SSE2/Mat4SSE2.h"
 #include "SSE2/QuatSSE2.h"
 #include "SSE2/TransformSSE2.h"
@@ -18,6 +21,11 @@
 namespace Arcspan::Math::Detail::MathBackend
 {
 #ifdef ARCSPAN_MATH_USE_SSE2
+    struct BatchKernel : SSE2::BatchKernel
+    {
+        // Independent transforms still favor the Phase 4 scalar application.
+        using Scalar::BatchKernel::TransformPairwise;
+    };
     using Mat4Kernel = SSE2::Mat4Kernel;
     // Point and vector application use the shared scalar path. Packed XY
     // accumulation did not consistently beat it at the public API boundary.
@@ -79,6 +87,7 @@ namespace Arcspan::Math::Detail::MathBackend
 
     using Vec4Assignments = SSE2::Vec4Kernel;
 #else
+    using BatchKernel = Scalar::BatchKernel;
     using Mat4Kernel = Scalar::Mat4Kernel;
     using TransformKernel = Scalar::TransformKernel;
     using QuatKernel = Scalar::QuatKernel;

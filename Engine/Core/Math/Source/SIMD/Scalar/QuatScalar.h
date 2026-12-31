@@ -13,16 +13,25 @@ namespace Arcspan::Math::Detail
         return Quat(NarrowFloat(x), NarrowFloat(y), NarrowFloat(z), NarrowFloat(w));
     }
 
-    inline float NarrowRotatedComponent(double value) noexcept
+    inline double RotatedOverflowMidpoint() noexcept
+    {
+        constexpr float limit = std::numeric_limits<float>::max();
+        // Use the exact binary32 midpoint so MSVC can inline the comparison.
+        if constexpr (limit == 0x1.fffffep127f && std::numeric_limits<float>::digits == 24)
+            return 0x1.ffffffp127;
+        constexpr int halfUlpExponent = std::numeric_limits<float>::max_exponent
+            - std::numeric_limits<float>::digits - 1;
+        return limit + std::ldexp(1.0, halfUlpExponent);
+    }
+
+    ARCSPAN_MATH_INLINE_KERNEL float NarrowRotatedComponent(double value) noexcept
     {
         constexpr float limit = std::numeric_limits<float>::max();
         const double magnitude = std::abs(value);
         if (magnitude > limit)
         {
             // The half ULP above FLT_MAX still rounds to FLT_MAX below the midpoint.
-            constexpr int halfUlpExponent = std::numeric_limits<float>::max_exponent
-                - std::numeric_limits<float>::digits - 1;
-            if (magnitude < limit + std::ldexp(1.0, halfUlpExponent))
+            if (magnitude < RotatedOverflowMidpoint())
                 return value < 0.0 ? -limit : limit;
         }
         return NarrowFloat(value);
@@ -40,6 +49,8 @@ namespace Arcspan::Math::Detail::Scalar
 
     struct QuatKernel
     {
+        friend struct BatchKernel;
+
         static ARCSPAN_MATH_INLINE_KERNEL double Dot(const Quat& a, const Quat& b) noexcept
         {
             return static_cast<double>(a.x()) * b.x() + static_cast<double>(a.y()) * b.y() +
@@ -73,7 +84,13 @@ namespace Arcspan::Math::Detail::Scalar
             const double squaredLength = Dot(q, q);
             if (!std::isfinite(squaredLength) || (q.x() == 0.0f && q.y() == 0.0f && q.z() == 0.0f))
                 return v;
-            const double x = q.x(), y = q.y(), z = q.z(), w = q.w();
+            return RotateWithLength(q.x(), q.y(), q.z(), q.w(), squaredLength, v);
+        }
+
+    private:
+        static ARCSPAN_MATH_INLINE_KERNEL Vec3 RotateWithLength(double x, double y, double z, double w,
+            double squaredLength, const Vec3& v) noexcept
+        {
             const double vx = v._vx, vy = v._vy, vz = v._vz;
             const double tx = 2.0 * (y * vz - z * vy);
             const double ty = 2.0 * (z * vx - x * vz);
@@ -83,7 +100,6 @@ namespace Arcspan::Math::Detail::Scalar
                 NarrowRotatedComponent(vz + (w * tz + (x * ty - y * tx)) / squaredLength));
         }
 
-    private:
         static ARCSPAN_MATH_INLINE_KERNEL RotationRows ScaledRows(const Quat& q, double scale) noexcept
         {
             const double x = q.x() * scale, y = q.y() * scale, z = q.z() * scale, w = q.w() * scale;
