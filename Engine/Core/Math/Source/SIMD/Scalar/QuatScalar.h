@@ -83,11 +83,9 @@ namespace Arcspan::Math::Detail::Scalar
                 NarrowRotatedComponent(vz + (w * tz + (x * ty - y * tx)) / squaredLength));
         }
 
-        static ARCSPAN_MATH_INLINE_KERNEL RotationRows ToRotationRows(const Quat& q) noexcept
+    private:
+        static ARCSPAN_MATH_INLINE_KERNEL RotationRows ScaledRows(const Quat& q, double scale) noexcept
         {
-            const double scale = InverseLength(q.x(), q.y(), q.z(), q.w());
-            if (scale == 0.0)
-                return {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
             const double x = q.x() * scale, y = q.y() * scale, z = q.z() * scale, w = q.w() * scale;
             const double xx = x * x, yy = y * y, zz = z * z;
             const double xy = x * y, xz = x * z, yz = y * z;
@@ -99,9 +97,23 @@ namespace Arcspan::Math::Detail::Scalar
             };
         }
 
+    public:
+        static ARCSPAN_MATH_INLINE_KERNEL RotationRows ToRotationRows(const Quat& q) noexcept
+        {
+            const double scale = InverseLength(q.x(), q.y(), q.z(), q.w());
+            if (scale == 0.0)
+                return {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+            return ScaledRows(q, scale);
+        }
+
         static ARCSPAN_MATH_INLINE_KERNEL Mat4 ToMatrix(const Quat& q) noexcept
         {
-            const auto [r0, r1, r2] = ToRotationRows(q);
+            const double scale = InverseLength(q.x(), q.y(), q.z(), q.w());
+            // Keep the identity return separate so the rotation rows stay in
+            // registers on the common path through matrix conversion.
+            if (scale == 0.0)
+                return Mat4(Identity);
+            const auto [r0, r1, r2] = ScaledRows(q, scale);
             return std::bit_cast<Mat4>(std::array<float, 16>{
                 r0[0], r0[1], r0[2], 0.0f,
                 r1[0], r1[1], r1[2], 0.0f,
