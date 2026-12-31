@@ -3,6 +3,7 @@
 //-----------------------------------------------------------------------------
 
 #include "Arcspan/Math.h"
+#include "SIMD/MathBackend.h"
 
 namespace Arcspan::Math
 {
@@ -18,12 +19,12 @@ namespace Arcspan::Math
 
 	Vec3Proxy::operator float() const
 	{
-		return Trig::sqrt(x * x + y * y + z * z);
+		return Detail::MathBackend::Vec3Kernel::Length(x, y, z);
 	}
 
 	float Vec3Proxy::operator*(const Vec3Proxy& r) const
 	{
-		return Trig::sqrt(x * x + y * y + z * z) * r;
+		return static_cast<float>(*this) * r;
 
 	}
 

@@ -181,6 +181,7 @@ namespace Arcspan::Math
 		friend Mat4Proxy;
 		friend Rot;
 		friend struct Detail::Scalar::Mat4Kernel;
+		friend struct Detail::Scalar::Vec4Kernel;
 
 		// Matrix elements in row-major order.
 		float _m0;

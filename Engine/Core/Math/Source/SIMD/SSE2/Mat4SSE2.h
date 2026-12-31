@@ -1,8 +1,7 @@
 #pragma once
 
 #include "../Mat4Representation.h"
-
-#include <emmintrin.h>
+#include "SSE2Common.h"
 
 namespace Arcspan::Math::Detail::SSE2
 {
@@ -12,12 +11,6 @@ namespace Arcspan::Math::Detail::SSE2
     };
 
     static_assert(std::is_standard_layout_v<Rows> && sizeof(__m128) == 4 * sizeof(float) && sizeof(Rows) == sizeof(Mat4));
-
-    template<int Lane>
-    inline __m128 Broadcast(__m128 row) noexcept
-    {
-        return _mm_shuffle_ps(row, row, _MM_SHUFFLE(Lane, Lane, Lane, Lane));
-    }
 
     inline __m128 MultiplyRow(__m128 a, const Rows& b) noexcept
     {
