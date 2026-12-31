@@ -1,12 +1,14 @@
 #pragma once
 
 #include "Scalar/QuatScalar.h"
+#include "Scalar/TransformScalar.h"
 #include "Scalar/Vec3Scalar.h"
 #include "Scalar/Vec4Scalar.h"
 
 #ifdef ARCSPAN_MATH_USE_SSE2
 #include "SSE2/Mat4SSE2.h"
 #include "SSE2/QuatSSE2.h"
+#include "SSE2/TransformSSE2.h"
 #include "SSE2/Vec3SSE2.h"
 #include "SSE2/Vec4SSE2.h"
 #else
@@ -17,6 +19,21 @@ namespace Arcspan::Math::Detail::MathBackend
 {
 #ifdef ARCSPAN_MATH_USE_SSE2
     using Mat4Kernel = SSE2::Mat4Kernel;
+    // Point and vector application use the shared scalar path. Packed XY
+    // accumulation did not consistently beat it at the public API boundary.
+    struct TransformKernel : Scalar::TransformKernel
+    {
+        static ARCSPAN_MATH_INLINE_KERNEL Mat4 ToMatrix(const Transform& transform) noexcept
+        {
+            return SSE2::TransformKernel::ToMatrix(transform);
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL Mat4 Compose(const Transform& local, const Transform& parent) noexcept
+        {
+            return SSE2::TransformKernel::Compose(local, parent);
+        }
+    };
+
     // Keep the scalar reduction and vector rotation where packed arithmetic
     // did not improve the public API timings.
     struct QuatKernel : Scalar::QuatKernel
@@ -63,6 +80,7 @@ namespace Arcspan::Math::Detail::MathBackend
     using Vec4Assignments = SSE2::Vec4Kernel;
 #else
     using Mat4Kernel = Scalar::Mat4Kernel;
+    using TransformKernel = Scalar::TransformKernel;
     using QuatKernel = Scalar::QuatKernel;
     using Vec3Kernel = Scalar::Vec3Kernel;
     using Vec4Kernel = Scalar::Vec4Kernel;

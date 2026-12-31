@@ -10,8 +10,8 @@
 
 namespace Arcspan::Math
 {
-	namespace Detail::Scalar { struct Vec3Kernel; struct QuatKernel; }
-	namespace Detail::SSE2 { struct Vec3Kernel; struct QuatKernel; }
+	namespace Detail::Scalar { struct Vec3Kernel; struct QuatKernel; struct TransformKernel; }
+	namespace Detail::SSE2 { struct Vec3Kernel; struct QuatKernel; struct TransformKernel; }
 	// forward declare
 	class Mat4;
 	class Mat3;
@@ -125,6 +125,8 @@ namespace Arcspan::Math
 		friend struct Detail::SSE2::Vec3Kernel;
 		friend struct Detail::Scalar::QuatKernel;
 		friend struct Detail::SSE2::QuatKernel;
+		friend struct Detail::Scalar::TransformKernel;
+		friend struct Detail::SSE2::TransformKernel;
 
 		struct Components {};
 		constexpr Vec3(Components, float x, float y, float z) noexcept : _vx(x), _vy(y), _vz(z) {}
