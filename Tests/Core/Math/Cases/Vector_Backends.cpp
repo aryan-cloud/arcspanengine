@@ -170,6 +170,9 @@ MATH_TEST(Vector_Backends_Vec3Padding)
     const int scaleExceptions = std::fetestexcept(FE_INVALID);
     MATH_CHECK(scaleExceptions == 0 && std::isinf(scaled.x()) && std::isinf(scaled.y()) && std::isinf(scaled.z()));
     const Mat3 matrix(Vec3(1, 2, 3), Vec3(2, 1, 3), Vec3(3, 2, 1));
+    MATH_CHECK((a *= matrix).isEqual(Vec3(34, 25, 31), 0));
+    std::memcpy(&after, bytes.data() + 3 * sizeof(float), sizeof(after));
+    MATH_CHECK(after == poison);
     std::feclearexcept(FE_ALL_EXCEPT);
     const Vec3 transformed = K::Transform(Vec3(unbounded, 2, 3), matrix);
     const int transformExceptions = std::fetestexcept(FE_INVALID);

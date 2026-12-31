@@ -103,7 +103,7 @@ namespace Arcspan::Math
 
 	Vec4& Vec4::operator+=(const Vec4& inV)
 	{
-		*this = Detail::MathBackend::Vec4Kernel::Add(*this, inV);
+		*this = Detail::MathBackend::Vec4Assignments::Add(*this, inV);
 		return *this;
 	}
 
@@ -114,7 +114,7 @@ namespace Arcspan::Math
 
 	Vec4& Vec4::operator-=(const Vec4& inV)
 	{
-		*this = Detail::MathBackend::Vec4Kernel::Subtract(*this, inV);
+		*this = Detail::MathBackend::Vec4Assignments::Subtract(*this, inV);
 		return *this;
 	}
 
@@ -130,7 +130,7 @@ namespace Arcspan::Math
 
 	Vec4& Vec4::operator*=(const float scale)
 	{
-		*this = Detail::MathBackend::Vec4Kernel::Scale(*this, scale);
+		*this = Detail::MathBackend::Vec4Assignments::Scale(*this, scale);
 		return *this;
 	}
 

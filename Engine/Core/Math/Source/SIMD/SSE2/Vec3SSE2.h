@@ -22,11 +22,17 @@ namespace Arcspan::Math::Detail::SSE2
             return _mm_movelh_ps(_mm_castsi128_ps(_mm_cvtsi64_si128(xy)), _mm_set_ss(v._vz));
         }
 
+        static ARCSPAN_MATH_INLINE_KERNEL void Store3(Vec3& result, __m128 v) noexcept
+        {
+            const std::int64_t xy = _mm_cvtsi128_si64(_mm_castps_si128(v));
+            std::memcpy(static_cast<void*>(&result), &xy, sizeof(xy));
+            result._vz = _mm_cvtss_f32(Broadcast<2>(v));
+        }
+
         static ARCSPAN_MATH_INLINE_KERNEL Vec3 Result3(__m128 v) noexcept
         {
-            Vec3 result(Vec3::Components{}, 0, 0, _mm_cvtss_f32(Broadcast<2>(v)));
-            const std::int64_t xy = _mm_cvtsi128_si64(_mm_castps_si128(v));
-            std::memcpy(&result, &xy, sizeof(xy));
+            Vec3 result(Vec3::Components{}, 0, 0, 0);
+            Store3(result, v);
             return result;
         }
 
@@ -40,6 +46,16 @@ namespace Arcspan::Math::Detail::SSE2
         static inline float LengthRegister(__m128 a) noexcept
         {
             return std::sqrt(SumProducts<3>(_mm_mul_ps(a, a)));
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL __m128 TransformRegister(const Vec3& v, const Mat3& m) noexcept
+        {
+            const __m128 a = Load3(v);
+            const __m128 row0 = _mm_setr_ps(m._m0, m._m1, m._m2, 0.0f);
+            const __m128 row1 = _mm_setr_ps(m._m4, m._m5, m._m6, 0.0f);
+            const __m128 row2 = _mm_setr_ps(m._m8, m._m9, m._m10, 0.0f);
+            const __m128 xy = _mm_add_ps(_mm_mul_ps(Broadcast3<0>(a), row0), _mm_mul_ps(Broadcast3<1>(a), row1));
+            return _mm_add_ps(xy, _mm_mul_ps(Broadcast3<2>(a), row2));
         }
 
     public:
@@ -102,12 +118,12 @@ namespace Arcspan::Math::Detail::SSE2
 
         static ARCSPAN_MATH_INLINE_KERNEL Vec3 Transform(const Vec3& v, const Mat3& m) noexcept
         {
-            const __m128 a = Load3(v);
-            const __m128 row0 = _mm_setr_ps(m._m0, m._m1, m._m2, 0.0f);
-            const __m128 row1 = _mm_setr_ps(m._m4, m._m5, m._m6, 0.0f);
-            const __m128 row2 = _mm_setr_ps(m._m8, m._m9, m._m10, 0.0f);
-            const __m128 xy = _mm_add_ps(_mm_mul_ps(Broadcast3<0>(a), row0), _mm_mul_ps(Broadcast3<1>(a), row1));
-            return Result3(_mm_add_ps(xy, _mm_mul_ps(Broadcast3<2>(a), row2)));
+            return Result3(TransformRegister(v, m));
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL void TransformInPlace(Vec3& v, const Mat3& m) noexcept
+        {
+            Store3(v, TransformRegister(v, m));
         }
     };
 }

@@ -70,5 +70,13 @@ namespace Arcspan::Math::Detail::Scalar
                 v._vx * m._m1 + v._vy * m._m5 + v._vz * m._m9,
                 v._vx * m._m2 + v._vy * m._m6 + v._vz * m._m10);
         }
+
+        static ARCSPAN_MATH_INLINE_KERNEL void TransformInPlace(Vec3& v, const Mat3& m) noexcept
+        {
+            const Vec3 result = Transform(v, m);
+            v._vx = result._vx;
+            v._vy = result._vy;
+            v._vz = result._vz;
+        }
     };
 }

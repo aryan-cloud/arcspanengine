@@ -152,7 +152,7 @@ namespace Arcspan::Math
 
 	Vec3 &Vec3::operator*=(const Mat3& m)
 	{
-		set(Detail::MathBackend::Vec3Kernel::Transform(*this, m));
+		Detail::MathBackend::Vec3Kernel::TransformInPlace(*this, m);
 		return *this;
 	}
 
