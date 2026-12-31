@@ -6,6 +6,11 @@
 
 namespace Arcspan::Math::Detail::SSE2
 {
+    struct RotationRows
+    {
+        __m128 r0, r1, r2;
+    };
+
     struct QuatKernel
     {
     private:
@@ -92,11 +97,12 @@ namespace Arcspan::Math::Detail::SSE2
                 NarrowRotatedComponent(_mm_cvtsd_f64(_mm_unpackhi_pd(xy, xy))), NarrowRotatedComponent(rotatedZ));
         }
 
-        static ARCSPAN_MATH_INLINE_KERNEL Mat4 ToMatrix(const Quat& q) noexcept
+        static ARCSPAN_MATH_INLINE_KERNEL RotationRows ToRotationRows(const Quat& q) noexcept
         {
             const double scale = InverseLength(q.x(), q.y(), q.z(), q.w());
             if (scale == 0.0)
-                return Mat4(Identity);
+                return {_mm_setr_ps(1.0f, 0.0f, 0.0f, 0.0f), _mm_setr_ps(0.0f, 1.0f, 0.0f, 0.0f),
+                    _mm_setr_ps(0.0f, 0.0f, 1.0f, 0.0f)};
 
             const auto raw = std::bit_cast<__m128>(q);
             const __m128d factor = _mm_set1_pd(scale);
@@ -116,12 +122,17 @@ namespace Arcspan::Math::Detail::SSE2
             const __m128d row2 = _mm_mul_pd(two, _mm_add_pd(xzYZ, _mm_xor_pd(wyWX, _mm_setr_pd(0.0, -0.0))));
 
             const __m128d zero = _mm_setzero_pd();
-            return std::bit_cast<Mat4>(Rows{
+            return {
                 _mm_movelh_ps(_mm_cvtpd_ps(_mm_unpacklo_pd(diag01, offDiagonal)), _mm_cvtpd_ps(_mm_unpacklo_pd(col2, zero))),
                 _mm_movelh_ps(_mm_cvtpd_ps(_mm_unpackhi_pd(offDiagonal, diag01)), _mm_cvtpd_ps(_mm_unpackhi_pd(col2, zero))),
-                _mm_movelh_ps(_mm_cvtpd_ps(row2), _mm_cvtpd_ps(_mm_unpacklo_pd(diag2, zero))),
-                _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f)
-            });
+                _mm_movelh_ps(_mm_cvtpd_ps(row2), _mm_cvtpd_ps(_mm_unpacklo_pd(diag2, zero)))
+            };
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL Mat4 ToMatrix(const Quat& q) noexcept
+        {
+            const auto [r0, r1, r2] = ToRotationRows(q);
+            return std::bit_cast<Mat4>(Rows{r0, r1, r2, _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f)});
         }
     };
 }

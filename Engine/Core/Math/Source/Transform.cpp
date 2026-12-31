@@ -1,4 +1,5 @@
 #include "Arcspan/Math/Transform.h"
+#include "SIMD/MathBackend.h"
 #include "VectorLength.h"
 
 #include <algorithm>
@@ -18,15 +19,6 @@ namespace Arcspan::Math
         bool IsFinite(const Vec3& value) noexcept
         {
             return std::isfinite(value.x()) && std::isfinite(value.y()) && std::isfinite(value.z());
-        }
-
-        Vec3 Apply(const Vec3& value, bool isPoint, const Mat4& matrix) noexcept
-        {
-            const double x = value.x(), y = value.y(), z = value.z();
-            return Vec3(
-                Detail::NarrowFloat(x * matrix.m0() + y * matrix.m4() + z * matrix.m8() + (isPoint ? matrix.m12() : 0.0)),
-                Detail::NarrowFloat(x * matrix.m1() + y * matrix.m5() + z * matrix.m9() + (isPoint ? matrix.m13() : 0.0)),
-                Detail::NarrowFloat(x * matrix.m2() + y * matrix.m6() + z * matrix.m10() + (isPoint ? matrix.m14() : 0.0)));
         }
 
         bool TryApplyInverse(const Transform& transform, const Vec3& value, bool isPoint, Vec3& out) noexcept
@@ -79,22 +71,17 @@ namespace Arcspan::Math
 
     Mat4 Transform::toMatrix() const noexcept
     {
-        const Mat4 basis = rotation.toMatrix();
-        return Mat4(
-            Vec4(basis.m0() * scale.x(), basis.m1() * scale.x(), basis.m2() * scale.x(), 0.0f),
-            Vec4(basis.m4() * scale.y(), basis.m5() * scale.y(), basis.m6() * scale.y(), 0.0f),
-            Vec4(basis.m8() * scale.z(), basis.m9() * scale.z(), basis.m10() * scale.z(), 0.0f),
-            Vec4(position, 1.0f));
+        return Detail::MathBackend::TransformKernel::ToMatrix(*this);
     }
 
     Vec3 Transform::transformPoint(const Vec3& point) const noexcept
     {
-        return Apply(point, true, toMatrix());
+        return Detail::MathBackend::TransformKernel::Apply<true>(*this, point);
     }
 
     Vec3 Transform::transformVector(const Vec3& vector) const noexcept
     {
-        return Apply(vector, false, toMatrix());
+        return Detail::MathBackend::TransformKernel::Apply<false>(*this, vector);
     }
 
     Vec3 Transform::transformDirection(const Vec3& direction) const noexcept
@@ -219,7 +206,7 @@ namespace Arcspan::Math
 
     Mat4 Transform::Compose(const Transform& local, const Transform& parent) noexcept
     {
-        return local.toMatrix() * parent.toMatrix();
+        return Detail::MathBackend::TransformKernel::Compose(local, parent);
     }
 
     Transform Transform::Interpolate(const Transform& start, const Transform& end, float t) noexcept

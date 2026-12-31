@@ -31,6 +31,13 @@ namespace Arcspan::Math::Detail
 
 namespace Arcspan::Math::Detail::Scalar
 {
+    using Row3 = std::array<float, 3>;
+
+    struct RotationRows
+    {
+        Row3 r0, r1, r2;
+    };
+
     struct QuatKernel
     {
         static ARCSPAN_MATH_INLINE_KERNEL double Dot(const Quat& a, const Quat& b) noexcept
@@ -76,19 +83,41 @@ namespace Arcspan::Math::Detail::Scalar
                 NarrowRotatedComponent(vz + (w * tz + (x * ty - y * tx)) / squaredLength));
         }
 
-        static ARCSPAN_MATH_INLINE_KERNEL Mat4 ToMatrix(const Quat& q) noexcept
+    private:
+        static ARCSPAN_MATH_INLINE_KERNEL RotationRows ScaledRows(const Quat& q, double scale) noexcept
         {
-            const double scale = InverseLength(q.x(), q.y(), q.z(), q.w());
-            if (scale == 0.0)
-                return Mat4(Identity);
             const double x = q.x() * scale, y = q.y() * scale, z = q.z() * scale, w = q.w() * scale;
             const double xx = x * x, yy = y * y, zz = z * z;
             const double xy = x * y, xz = x * z, yz = y * z;
             const double wx = w * x, wy = w * y, wz = w * z;
+            return {
+                {static_cast<float>(1.0 - 2.0 * (yy + zz)), static_cast<float>(2.0 * (xy + wz)), static_cast<float>(2.0 * (xz - wy))},
+                {static_cast<float>(2.0 * (xy - wz)), static_cast<float>(1.0 - 2.0 * (xx + zz)), static_cast<float>(2.0 * (yz + wx))},
+                {static_cast<float>(2.0 * (xz + wy)), static_cast<float>(2.0 * (yz - wx)), static_cast<float>(1.0 - 2.0 * (xx + yy))}
+            };
+        }
+
+    public:
+        static ARCSPAN_MATH_INLINE_KERNEL RotationRows ToRotationRows(const Quat& q) noexcept
+        {
+            const double scale = InverseLength(q.x(), q.y(), q.z(), q.w());
+            if (scale == 0.0)
+                return {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+            return ScaledRows(q, scale);
+        }
+
+        static ARCSPAN_MATH_INLINE_KERNEL Mat4 ToMatrix(const Quat& q) noexcept
+        {
+            const double scale = InverseLength(q.x(), q.y(), q.z(), q.w());
+            // Keep the identity return separate so the rotation rows stay in
+            // registers on the common path through matrix conversion.
+            if (scale == 0.0)
+                return Mat4(Identity);
+            const auto [r0, r1, r2] = ScaledRows(q, scale);
             return std::bit_cast<Mat4>(std::array<float, 16>{
-                static_cast<float>(1.0 - 2.0 * (yy + zz)), static_cast<float>(2.0 * (xy + wz)), static_cast<float>(2.0 * (xz - wy)), 0.0f,
-                static_cast<float>(2.0 * (xy - wz)), static_cast<float>(1.0 - 2.0 * (xx + zz)), static_cast<float>(2.0 * (yz + wx)), 0.0f,
-                static_cast<float>(2.0 * (xz + wy)), static_cast<float>(2.0 * (yz - wx)), static_cast<float>(1.0 - 2.0 * (xx + yy)), 0.0f,
+                r0[0], r0[1], r0[2], 0.0f,
+                r1[0], r1[1], r1[2], 0.0f,
+                r2[0], r2[1], r2[2], 0.0f,
                 0.0f, 0.0f, 0.0f, 1.0f
             });
         }
