@@ -37,8 +37,9 @@ namespace Arcspan::Math::Detail::SSE2
         {
             const auto left = std::bit_cast<__m128>(a), right = std::bit_cast<__m128>(b);
             const __m128d aXY = Low(left), aZW = High(left);
-            const __m128d bX = Low(Broadcast<0>(right)), bY = Low(Broadcast<1>(right));
-            const __m128d bZ = Low(Broadcast<2>(right)), bW = Low(Broadcast<3>(right));
+            const __m128d bXY = Low(right), bZW = High(right);
+            const __m128d bX = _mm_unpacklo_pd(bXY, bXY), bY = _mm_unpackhi_pd(bXY, bXY);
+            const __m128d bZ = _mm_unpacklo_pd(bZW, bZW), bW = _mm_unpackhi_pd(bZW, bZW);
             const __m128d negateLow = _mm_setr_pd(-0.0, 0.0);
             const __m128d negateHigh = _mm_setr_pd(0.0, -0.0);
 

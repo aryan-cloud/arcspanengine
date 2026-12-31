@@ -44,11 +44,11 @@ namespace Arcspan::Math::Detail::Scalar
             // Hamilton(b, a) matches a.toMatrix() * b.toMatrix().
             const double ax = a.x(), ay = a.y(), az = a.z(), aw = a.w();
             const double bx = b.x(), by = b.y(), bz = b.z(), bw = b.w();
-            return QuatFromDouble(
-                bw * ax + bx * aw + by * az - bz * ay,
-                bw * ay - bx * az + by * aw + bz * ax,
-                bw * az + bx * ay - by * ax + bz * aw,
-                bw * aw - bx * ax - by * ay - bz * az);
+            const double x = bw * ax + bx * aw + by * az - bz * ay;
+            const double y = bw * ay - bx * az + by * aw + bz * ax;
+            const double z = bw * az + bx * ay - by * ax + bz * aw;
+            const double w = bw * aw - bx * ax - by * ay - bz * az;
+            return Quat(NarrowFloat(x), NarrowFloat(y), NarrowFloat(z), NarrowFloat(w));
         }
 
         static ARCSPAN_MATH_INLINE_KERNEL Quat Normalize(const Quat& q) noexcept
