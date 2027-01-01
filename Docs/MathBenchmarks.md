@@ -107,6 +107,21 @@ For public timings, filter on `^Arcspan/Quat/` in separate forced `SCALAR` and `
 
 Run the public filter on both revisions with each forced backend. Use the same public registrations on the main revision for cases added in Phase 4 and alternate main and Phase 4 within each backend. Compare the medians of the individual `s/op` records, and use the CPU-time field for total batch execution time. [Phase 4 results](MathSIMD.md#phase-4-transform-and-trs-kernels)
 
+### Batch API
+
+The existing `Arcspan/Batch/TransformPoints` benchmark uses a different transform for every point. `TransformPointsShared`, `TransformVectorsShared`, `TransformDirectionsShared`, and `RotateVectorsShared` each reuse one object across the input. `TransformPointsPairwise` and `MultiplyMatricesPairwise` use separate contiguous input spans. Compare only registrations with the same operation and size.
+
+`ArcspanLoop` calls the existing individual API on every element. `ArcspanScalar` and `ArcspanSSE2` call private kernels with valid disjoint spans, including coefficient preparation and output stores. `Arcspan` measures the selected public batch function, including its span validation. A shared size of 17 measures a one-element tail alongside the sizes 16, 256, 1,024, 16,384 and 65,536.
+
+```powershell
+& $bench '--benchmark_filter=^Arcspan(Loop|Scalar|SSE2)?/Batch/(Transform(Points|Vectors|Directions)Shared|RotateVectorsShared|TransformPointsPairwise|MultiplyMatricesPairwise)/' `
+    --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.025 --benchmark_repetitions=4 `
+    --benchmark_enable_random_interleaving=true `
+    --benchmark_out=Benchmarks/results/batch.json --benchmark_out_format=json
+```
+
+Use the `s/op` and `items_per_second` counters for per-element comparisons. The reported CPU time is for a complete batch. [Phase 5 results](MathSIMD.md#phase-5-batch-mathematics)
+
 ## Initial baseline
 
 The December 30, 2026 run used an AMD Ryzen 7 5800H with 16 logical processors, Windows x64, and MSVC 19.38.33140.0. The Release build used `/O2 /Ob2 /DNDEBUG /fp:precise` with the dependency pins above. The measured implementation commit was `3cbd37d883debb4909f1d12b07901300bd91d4b1`. This is a single-host sample. Each displayed value is the median CPU time per operation or element from five randomly interleaved repetitions. Runs used a 0.25-second minimum and a 0.05-second warmup.

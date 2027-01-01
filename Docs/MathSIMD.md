@@ -363,3 +363,123 @@ The SSE2 quaternion fix binary had higher sample variation in the mixed run. A d
 | SSE2 | 13.28 / 5.3% | 13.69 / 5.8% | 13.76 / 1.5% | 1.00× |
 
 The scalar fix is within 0.5% of main in the dedicated run. SSE2 differs by 0.5% from pre-fix Phase 4. Transform remains 2.67×–3.73× faster than main across the measured cases, including the 65,536-point batch. These follow-up measurements use GCC on Windows.
+
+## Phase 5 batch mathematics
+
+`Batch.h` exposes allocation-free operations on contiguous arrays. The public wrapper checks all span lengths and overlaps before passing valid spans to the backend. Range checks use ordered address differences divided by the element size, so they avoid overflowing the calculation of a byte end address. Each SIMD block loads both points before writing either result. Shared coefficients are captured before the first write. [Batch usage and contracts](BatchMath.md)
+
+### Invariants and data layout
+
+Shared point and vector calls prepare the same nine float-rounded scaled rotation coefficients as Phase 4, widen them once, and cache translation for points. Each element still accumulates X, then Y, then Z in double and does the final translation or positive-zero addition before narrowing. Shared rotation caches the quaternion components and squared length. It retains the double cross products and division order of the individual quaternion API, including the separate float overflow midpoint for rotation.
+
+The arrays remain an array of structures. The SSE2 loop gathers named XYZ components from two adjacent Vec3 objects and transposes them into three registers holding `[x0,x1]`, `[y0,y1]`, and `[z0,z1]`. Each packed double instruction computes the same expression on both points. Packed narrowing uses an overflow mask before converting to floats, with distinct bounds for transform and quaternion results. The stores scatter the three float results to each Vec3. An odd tail runs through the scalar formula with the prepared coefficients. This width follows from the double intermediates. The register transposition and scatter are included in the timings.
+
+Independent transforms have their own coefficients and inverse length at every index. Their public batch uses the scalar Phase 4 point kernel in both families. The SSE2 matrix batch instead reuses the existing packed product within each matrix pair. The full product preserves composition order, shear, and non-affine terms. Separate buffers increase traffic for pairwise work. A disjoint 65,536-matrix batch touches 12 MiB across two inputs and one output before accounting for cache effects. Shared Vec3 calls avoid the independent transform stream and keep their invariants in registers or on the stack.
+
+### The five SSE2 phases
+
+| Phase | Production selection |
+| --- | --- |
+| 1. Mat4 multiplication | SSE2 processes four columns in a row at a time. |
+| 2. Vectors | SSE2 is used for selected transforms, Vec4 assignments, and Vec4 normalization. Scalar reductions and other operations kept the faster public paths found in Phase 2. |
+| 3. Quaternions | SSE2 handles multiplication, normalization, and matrix conversion. Scalar handles the dot reduction and individual vector rotation. |
+| 4. Transform | SSE2 handles matrix conversion and composition. Individual point and vector applications use the direct scalar formula, and checked inverse and normal policies are shared. |
+| 5. Batches | SSE2 processes two objects at a time for shared point, vector, direction, and rotation batches. Pairwise matrices use the SSE2 per-object kernel. Independent transforms use scalar. |
+
+The compile-time SCALAR configuration uses the scalar kernels throughout. AUTO selects the SSE2 family on the supported x64 targets and scalar on other targets.
+
+### Generated code
+
+In the MSVC x64 Release object, the shared SSE2 point and vector loops each use nine `mulpd`, nine `addpd`, and three `cvtpd2ps` instructions per two points. The rotation loop uses three `divpd` instructions per two vectors. Both shared transforms call inverse length before entering the loop. The rotation squared length is also computed ahead of the loop. The float overflow midpoint is an exact binary32 boundary expressed in double. The shared scalar and packed rotation hot loops inline the narrowing and contain no per-element calls. The invalid-rotation branch can copy the whole span with one `memmove`.
+
+The x64 object has some loop stack traffic in shared transform and scalar rotation. The inspected packed rotation and SSE2 matrix loop bodies have no stack moves. Pairwise scalar point application still calls inverse length per element because each transform differs. The SSE2 matrix loop contains 16 `mulps` and 12 `addps` instructions per product. The batch wrapper and loop bodies contain no allocation calls or CPU feature dispatch.
+
+### Phase 5 Release measurements
+
+Windows x64, Ryzen 7 5800H, MSVC 19.38.33140.0 with `/O2 /Ob2 /DNDEBUG /fp:precise`, Balanced power plan, and Google Benchmark 1.9.4. Main `5de1097` was captured before production edits with the new per-element benchmark registrations. The reported comparison reran those binaries and alternated them with Phase 5 `e55af14` using forced SCALAR and SSE2. Each cell summarizes four single-threaded samples with a 0.08-second minimum and 0.025-second warmup. The direct kernels were randomly interleaved in the same SSE2 executable. The same deterministic inputs and output storage are used within each workload.
+
+Each timing cell gives **median ns/element / million elements per second / ?s per batch / sample CV**. The public SSE2-family column includes validation. The ratio and percentage columns compare that public call with the main SSE2-family loop and the optimized direct scalar batch respectively.
+
+| Operation | Elements | Main loop | Direct scalar | Direct SSE2 | Public SSE2 family | vs. loop | vs. scalar |
+| --- | ---: | --- | --- | --- | --- | --- | --- |
+| TransformPointsShared | 16 | 56.54 / 17.7 / 0.90 / 9.4% | 14.99 / 66.7 / 0.24 / 7.4% | 10.90 / 91.8 / 0.17 / 10.2% | 11.15 / 89.7 / 0.18 / 2.6% | 5.07× / +80.3% | 1.34× / +25.6% |
+| TransformPointsShared | 17 | 56.20 / 17.8 / 0.96 / 10.0% | 15.39 / 65.0 / 0.26 / 0.0% | 10.90 / 91.8 / 0.19 / 6.8% | 11.54 / 86.7 / 0.20 / 5.7% | 4.87× / +79.5% | 1.33× / +25.0% |
+| TransformPointsShared | 256 | 51.09 / 19.6 / 13.08 / 0.0% | 13.62 / 73.4 / 3.49 / 6.5% | 7.24 / 138.2 / 1.85 / 6.8% | 7.24 / 138.2 / 1.85 / 10.9% | 7.06× / +85.8% | 1.88× / +46.9% |
+| TransformPointsShared | 1,024 | 51.09 / 19.6 / 52.32 / 6.1% | 12.77 / 78.3 / 13.08 / 8.0% | 7.45 / 134.2 / 7.63 / 0.0% | 7.45 / 134.2 / 7.63 / 4.9% | 6.86× / +85.4% | 1.71× / +41.7% |
+| TransformPointsShared | 16,384 | 51.75 / 19.3 / 847.87 / 4.5% | 13.30 / 75.2 / 217.92 / 0.0% | 7.42 / 134.7 / 121.60 / 0.0% | 7.70 / 129.9 / 126.17 / 4.2% | 6.72× / +85.1% | 1.73× / +42.1% |
+| TransformPointsShared | 65,536 | 54.54 / 18.3 / 3,574.35 / 3.3% | 12.94 / 77.3 / 847.87 / 0.0% | 7.98 / 125.3 / 523.01 / 6.5% | 7.19 / 139.1 / 471.07 / 13.5% | 7.59× / +86.8% | 1.80× / +44.4% |
+| TransformVectorsShared | 16 | 55.91 / 17.9 / 0.89 / 5.6% | 14.99 / 66.7 / 0.24 / 16.7% | 10.90 / 91.8 / 0.17 / 10.2% | 11.58 / 86.4 / 0.19 / 6.8% | 4.83× / +79.3% | 1.29× / +22.7% |
+| TransformVectorsShared | 17 | 50.09 / 20.0 / 0.85 / 6.9% | 15.39 / 65.0 / 0.26 / 0.0% | 10.26 / 97.5 / 0.17 / 6.1% | 11.54 / 86.7 / 0.20 / 5.7% | 4.34× / +77.0% | 1.33× / +25.0% |
+| TransformVectorsShared | 256 | 51.09 / 19.6 / 13.08 / 4.8% | 13.62 / 73.4 / 3.49 / 6.5% | 7.60 / 131.5 / 1.95 / 6.1% | 7.66 / 130.5 / 1.96 / 5.7% | 6.67× / +85.0% | 1.78× / +43.7% |
+| TransformVectorsShared | 1,024 | 53.44 / 18.7 / 54.72 / 4.9% | 12.77 / 78.3 / 13.08 / 8.0% | 7.13 / 140.3 / 7.30 / 0.0% | 7.29 / 137.2 / 7.46 / 2.6% | 7.33× / +86.4% | 1.75× / +42.9% |
+| TransformVectorsShared | 16,384 | 54.49 / 18.4 / 892.68 / 5.8% | 13.30 / 75.2 / 217.92 / 0.0% | 7.63 / 131.1 / 125.00 / 0.0% | 7.53 / 132.9 / 123.30 / 1.6% | 7.24× / +86.2% | 1.77× / +43.4% |
+| TransformVectorsShared | 65,536 | 52.98 / 18.9 / 3,472.22 / 6.5% | 12.94 / 77.3 / 847.87 / 7.4% | 7.98 / 125.3 / 523.01 / 6.5% | 7.49 / 133.6 / 490.69 / 7.8% | 7.08× / +85.9% | 1.73× / +42.1% |
+| TransformDirectionsShared | 16 | 35.42 / 28.2 / 0.57 / 25.3% | 19.96 / 50.1 / 0.32 / 0.0% | 13.62 / 73.4 / 0.22 / 4.9% | 15.10 / 66.2 / 0.24 / 0.8% | 2.35× / +57.4% | 1.32× / +24.4% |
+| TransformDirectionsShared | 17 | 35.90 / 27.9 / 0.61 / 11.7% | 19.68 / 50.8 / 0.33 / 4.4% | 15.39 / 65.0 / 0.26 / 0.0% | 15.39 / 65.0 / 0.26 / 0.0% | 2.33× / +57.1% | 1.28× / +21.8% |
+| TransformDirectionsShared | 256 | 31.89 / 31.4 / 8.16 / 18.6% | 20.44 / 48.9 / 5.23 / 6.1% | 12.77 / 78.3 / 3.27 / 9.5% | 11.88 / 84.2 / 3.04 / 18.3% | 2.68× / +62.7% | 1.72× / +41.9% |
+| TransformDirectionsShared | 1,024 | 35.64 / 28.1 / 36.49 / 12.1% | 21.28 / 47.0 / 21.79 / 0.0% | 14.90 / 67.1 / 15.26 / 7.4% | 12.77 / 78.3 / 13.08 / 0.0% | 2.79× / +64.2% | 1.67× / +40.0% |
+| TransformDirectionsShared | 16,384 | 34.63 / 28.9 / 567.39 / 15.3% | 20.33 / 49.2 / 333.09 / 10.5% | 13.86 / 72.1 / 227.11 / 7.7% | 13.01 / 76.8 / 213.21 / 6.9% | 2.66× / +62.4% | 1.56× / +36.0% |
+| TransformDirectionsShared | 65,536 | 36.68 / 27.3 / 2,403.85 / 10.2% | 19.87 / 50.3 / 1,302.08 / 0.0% | 12.89 / 77.6 / 844.59 / 16.2% | 14.07 / 71.1 / 922.00 / 5.9% | 2.61× / +61.6% | 1.41× / +29.2% |
+| RotateVectorsShared | 16 | 37.47 / 26.7 / 0.60 / 13.4% | 21.80 / 45.9 / 0.35 / 0.0% | 15.21 / 65.8 / 0.24 / 6.5% | 14.99 / 66.7 / 0.24 / 4.7% | 2.50× / +60.0% | 1.45× / +31.2% |
+| RotateVectorsShared | 17 | 30.77 / 32.5 / 0.52 / 31.5% | 21.47 / 46.6 / 0.36 / 6.1% | 14.10 / 70.9 / 0.24 / 10.5% | 15.39 / 65.0 / 0.26 / 8.0% | 2.00× / +50.0% | 1.40× / +28.3% |
+| RotateVectorsShared | 256 | 34.35 / 29.1 / 8.79 / 15.5% | 19.16 / 52.2 / 4.90 / 22.9% | 13.62 / 73.4 / 3.49 / 0.0% | 13.94 / 71.7 / 3.57 / 2.6% | 2.46× / +59.4% | 1.37× / +27.2% |
+| RotateVectorsShared | 1,024 | 34.15 / 29.3 / 34.97 / 11.3% | 20.22 / 49.4 / 20.71 / 6.1% | 14.90 / 67.1 / 15.26 / 7.4% | 12.77 / 78.3 / 13.08 / 8.0% | 2.67× / +62.6% | 1.58× / +36.8% |
+| RotateVectorsShared | 16,384 | 33.27 / 30.1 / 545.06 / 6.8% | 19.00 / 52.6 / 311.25 / 0.0% | 13.97 / 71.6 / 228.82 / 9.3% | 14.09 / 71.0 / 230.79 / 9.7% | 2.36× / +57.7% | 1.35× / +25.9% |
+| RotateVectorsShared | 65,536 | 32.09 / 31.2 / 2,103.37 / 8.5% | 19.87 / 50.3 / 1,302.08 / 8.0% | 13.86 / 72.1 / 908.43 / 7.7% | 13.34 / 74.9 / 874.56 / 0.1% | 2.41× / +58.4% | 1.49× / +32.8% |
+| TransformPointsPairwise | 16 | 49.37 / 20.3 / 0.79 / 25.7% | 51.32 / 19.5 / 0.82 / 5.7% | 53.22 / 18.8 / 0.85 / 0.0% | 54.50 / 18.4 / 0.87 / 7.4% | 0.91× / -10.4% | 0.94× / -6.2% |
+| TransformPointsPairwise | 256 | 51.09 / 19.6 / 13.08 / 0.0% | 51.09 / 19.6 / 13.08 / 0.0% | 51.09 / 19.6 / 13.08 / 13.6% | 46.83 / 21.4 / 11.99 / 10.5% | 1.09× / +8.3% | 1.09× / +8.3% |
+| TransformPointsPairwise | 1,024 | 51.09 / 19.6 / 52.32 / 0.0% | 51.09 / 19.6 / 52.32 / 8.7% | 51.10 / 19.6 / 52.32 / 0.0% | 51.10 / 19.6 / 52.32 / 0.0% | 1.00× / -0.0% | 1.00× / -0.0% |
+| TransformPointsPairwise | 16,384 | 52.55 / 19.0 / 861.00 / 1.8% | 44.36 / 22.5 / 726.74 / 8.0% | 51.75 / 19.3 / 847.87 / 6.9% | 51.75 / 19.3 / 847.87 / 7.4% | 1.02× / +1.5% | 0.86× / -16.7% |
+| TransformPointsPairwise | 65,536 | 49.67 / 20.1 / 3,255.21 / 7.7% | 46.36 / 21.6 / 3,038.19 / 6.9% | 49.09 / 20.4 / 3,216.91 / 7.4% | 49.67 / 20.1 / 3,255.21 / 7.7% | 1.00× / +0.0% | 0.93× / -7.1% |
+| MultiplyMatricesPairwise | 16 | 12.16 / 82.2 / 0.19 / 5.5% | 30.41 / 32.9 / 0.49 / 11.8% | 9.54 / 104.9 / 0.15 / 7.4% | 10.77 / 92.8 / 0.17 / 10.0% | 1.13× / +11.4% | 2.82× / +64.6% |
+| MultiplyMatricesPairwise | 256 | 12.77 / 78.3 / 3.27 / 17.2% | 33.57 / 29.8 / 8.59 / 10.5% | 8.91 / 112.2 / 2.28 / 12.4% | 8.94 / 111.8 / 2.29 / 6.7% | 1.43× / +30.0% | 3.75× / +73.4% |
+| MultiplyMatricesPairwise | 1,024 | 12.62 / 79.2 / 12.92 / 24.6% | 31.94 / 31.3 / 32.70 / 9.5% | 9.92 / 100.8 / 10.16 / 8.9% | 8.91 / 112.2 / 9.12 / 9.3% | 1.42× / +29.4% | 3.58× / +72.1% |
+| MultiplyMatricesPairwise | 16,384 | 13.16 / 76.0 / 215.56 / 11.0% | 33.27 / 30.1 / 545.06 / 0.0% | 9.31 / 107.4 / 152.55 / 6.9% | 9.98 / 100.2 / 163.44 / 7.7% | 1.32× / +24.2% | 3.33× / +70.0% |
+| MultiplyMatricesPairwise | 65,536 | 14.31 / 69.9 / 937.50 / 8.2% | 31.46 / 31.8 / 2,061.63 / 6.1% | 11.09 / 90.2 / 726.74 / 13.3% | 9.70 / 103.1 / 635.90 / 7.4% | 1.47× / +32.2% | 3.24× / +69.2% |
+
+At 65,536 elements the forced SCALAR public API measured the following against main SCALAR.
+
+| Operation | Main SCALAR loop | Public SCALAR | Speedup and time reduction |
+| --- | --- | --- | --- |
+| TransformPointsShared | 50.07 / 20.0 / 3,281.25 / 6.7% | 13.14 / 76.1 / 861.00 / 16.3% | 3.81× / +73.8% |
+| TransformVectorsShared | 47.02 / 21.3 / 3,081.60 / 6.0% | 12.50 / 80.0 / 819.49 / 27.3% | 3.76× / +73.4% |
+| TransformDirectionsShared | 38.08 / 26.3 / 2,495.66 / 8.5% | 18.28 / 54.7 / 1,197.92 / 30.0% | 2.08× / +52.0% |
+| RotateVectorsShared | 36.55 / 27.4 / 2,395.50 / 4.9% | 16.05 / 62.3 / 1,052.07 / 36.7% | 2.28× / +56.1% |
+| TransformPointsPairwise | 52.98 / 18.9 / 3,472.22 / 10.2% | 38.08 / 26.3 / 2,495.66 / 29.7% | 1.39× / +28.1% |
+| MultiplyMatricesPairwise | 34.90 / 28.7 / 2,287.33 / 6.9% | 31.46 / 31.8 / 2,061.63 / 28.0% | 1.11× / +9.9% |
+
+Shared points and vectors have the largest speedups because coefficient construction is amortized and the two elements share packed arithmetic. Shared rotations also eliminate repeated squared-length work. The pairwise point results show no consistent advantage for the packed candidate, and the public batch provides the validated span contract at about the existing loop cost in the SSE2 family. The matrix public batch improves over the main SSE2 loop by inlining the existing packed matrix kernel. These timings describe one Windows x64 system. Some samples had high CV, especially in the forced scalar public run. Small differences between the public and direct timings reflect variation across runs.
+
+Pairwise quaternion products and Vec3, Vec4, and quaternion normalization were screened with the existing public and direct kernel benchmarks on main. Direct kernel timings expose call overhead and backend differences, but every element still requires its own product or inverse length. The Phase 5 API covers the shared invariants and the measured point and matrix batch workloads.
+
+### Existing public kernel checks
+
+These timings use matching backend pairs from the same alternating session. Entries give median ns/op and sample CV. The original independent TransformPoints benchmark is included.
+
+| Public operation | Main SCALAR | Phase 5 SCALAR | Main SSE2 | Phase 5 SSE2 | SCALAR ratio and time reduction | SSE2 ratio and time reduction |
+| --- | --- | --- | --- | --- | --- | --- |
+| Mat4/Multiply | 34.14 / 13.4% | 33.66 / 8.2% | 12.35 / 14.2% | 13.07 / 11.9% | 1.01× / +1.4% | 0.95× / -5.8% |
+| Vec4/Transform | 15.21 / 6.4% | 15.87 / 32.9% | 4.76 / 32.2% | 4.60 / 10.1% | 0.96× / -4.4% | 1.04× / +3.4% |
+| Quat/Multiply | 22.14 / 8.9% | 22.14 / 8.9% | 13.30 / 6.9% | 14.25 / 17.2% | 1.00× / +0.0% | 0.93× / -7.1% |
+| Quat/ToMatrix | 40.87 / 0.0% | 40.87 / 8.7% | 31.72 / 27.3% | 30.65 / 5.4% | 1.00× / +0.0% | 1.03× / +3.4% |
+| Quat/RotateVector | 32.36 / 6.1% | 28.95 / 30.8% | 33.26 / 18.6% | 30.65 / 11.8% | 1.12× / +10.5% | 1.09× / +7.8% |
+| Transform/ToMatrix | 49.89 / 5.7% | 55.76 / 8.2% | 39.17 / 8.5% | 38.01 / 6.5% | 0.89× / -11.8% | 1.03× / +2.9% |
+| Transform/Point | 49.98 / 6.9% | 52.27 / 27.8% | 53.38 / 2.4% | 49.89 / 0.0% | 0.96× / -4.6% | 1.07× / +6.5% |
+| Transform/Vector | 54.50 / 5.5% | 47.68 / 23.0% | 52.27 / 12.3% | 54.50 / 3.6% | 1.14× / +12.5% | 0.96× / -4.3% |
+| Transform/Compose | 102.18 / 12.5% | 114.04 / 4.9% | 80.78 / 25.0% | 85.53 / 11.8% | 0.90× / -11.6% | 0.94× / -5.9% |
+| Batch/TransformPoints/65536 | 52.98 / 0.0% | 52.98 / 20.7% | 52.98 / 6.5% | 56.66 / 7.1% | 1.00× / +0.0% | 0.94× / -6.9% |
+
+The scalar matrix conversion and composition benchmarks varied in the mixed run. Their main and Phase 5 MSVC disassemblies match, as do scalar Transform point and vector application and scalar quaternion matrix conversion. The individual quaternion rotation body changes because the overflow narrowing now inlines.
+
+A focused scalar rerun alternated main and Phase 5 with eight samples per case, a 0.28-second minimum, and a 0.06-second warmup. It measured the following median ns/op and CV.
+
+| Operation | Main SCALAR | Phase 5 SCALAR | Speedup |
+| --- | --- | --- | --- |
+| Quat/RotateVector | 32.89 / 5.9% | 28.90 / 1.9% | 1.14× |
+| Quat/ToMatrix | 38.93 / 0.0% | 38.93 / 0.0% | 1.00× |
+| Transform/Compose | 107.05 / 1.6% | 110.45 / 2.6% | 0.97× |
+| Transform/ToMatrix | 52.55 / 2.4% | 50.60 / 5.5% | 1.04× |
+
+### Phase 5 validation
+
+All 326 Math tests passed in each forced x64 Release build. The four batch cases cover empty and odd spans, exact aliases, partial overlaps and unchanged outputs on failure, shared and independent inputs, poisoned Vec3 padding, and equivalence to the individual operations. AUTO built the math library on x64 using SSE2 and on Win32 using scalar. The x64 AUTO benchmark executable passed seven DirectXMath and seven GLM comparison checks. Its full JSON and CSV exports each contain all 298 registrations, retain all 162 preexisting names, and include both performance counters.
