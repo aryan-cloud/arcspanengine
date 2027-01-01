@@ -8,6 +8,8 @@ namespace Arcspan::Math::Detail::Scalar
 {
     struct TransformKernel
     {
+        friend struct BatchKernel;
+
     private:
         static ARCSPAN_MATH_INLINE_KERNEL Row3 ScaleRow(const Row3& row, float scale) noexcept
         {

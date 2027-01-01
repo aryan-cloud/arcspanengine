@@ -13,6 +13,7 @@ target_include_directories(ArcspanMemory PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Cor
 target_compile_definitions(ArcspanMemory PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX)
 
 add_library(ArcspanMath STATIC
+    Core/Math/Source/Batch.cpp
     Core/Math/Source/Mat3.cpp
     Core/Math/Source/Mat4.cpp
     Core/Math/Source/Mat4Proxy.cpp
